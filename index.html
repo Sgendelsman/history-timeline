@@ -89,6 +89,9 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 .mlab{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-linejoin:round;pointer-events:none}
 .mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:2}
 .mapbtns .btn{width:40px;height:40px;justify-content:center;padding:0;font-size:20px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+#qaBox{position:absolute;z-index:3;display:flex;gap:6px;transform:translate(-50%,calc(-100% - 14px));filter:drop-shadow(0 4px 10px rgba(0,0,0,.25))}
+#qaBox .btn{box-shadow:none}
+.qamark{fill:none;stroke:var(--ink);stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px;pointer-events:none}
 #pickbar{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-weight:600;box-shadow:var(--shadow)}
 #pickbar .btn{margin-left:auto;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
 #list{position:absolute;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:6}
@@ -212,6 +215,7 @@ form textarea.big{min-height:170px}
           <button class="btn" type="button" id="mOut" aria-label="Zoom out">−</button>
           <button class="btn" type="button" id="mFit" aria-label="Show whole map" style="font-size:15px">⤢</button>
         </div>
+        <div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
         <div id="pickbar" hidden>Tap the map where it happened <button class="btn sm" type="button" id="pickCancel">Cancel</button></div>
       </div>
     </section>
@@ -402,15 +406,25 @@ function renderMap(){
     const r=(span?8:5.5)*k*(isSel?1.35:1);
     dots+=`<circle class="mdot" data-id="${esc(it.id)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${esc(col)}" fill-opacity="${span?.38:1}" stroke="${isSel?'var(--ink)':esc(col)}" stroke-width="${((isSel?3:span?2:1.5)*k).toFixed(2)}"><title>${esc(it.title)}</title></circle>`;
     if(isSel||showAll)labs+=`<text class="mlab" x="${(x+r+3*k).toFixed(1)}" y="${(y+4*k).toFixed(1)}" font-size="${((isSel?14:12)*k).toFixed(2)}" stroke-width="${(3.5*k).toFixed(2)}">${esc(it.title)}</text>`}
+  const qb=$('#qaBox');
+  if(qa&&!pick){const[x,y]=toXY(qa.lat,qa.lon),vx=mv.cx-w*k/2,vy=mv.cy-h*k/2,px=(x-vx)/k,py=(y-vy)/k;
+    dots+=`<circle class="qamark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(9*k).toFixed(2)}"></circle>`;
+    qb.hidden=px<0||py<0||px>w||py>h;qb.style.left=Math.min(Math.max(px,90),w-90)+'px';qb.style.top=Math.max(py,60)+'px'}
+  else qb.hidden=true;
   $('#mDots').innerHTML=dots;$('#mLabs').innerHTML=labs;
 }
+let qa=null;
+$('#qaAdd').onclick=()=>{const p=qa;qa=null;renderMap();openEditor(null,p)};
+$('#qaX').onclick=()=>{qa=null;renderMap()};
+['#qaBox','.mapbtns','#pickbar'].forEach(s=>$(s).addEventListener('pointerdown',e=>e.stopPropagation()));
 function mZoom(px,py,f){const w=mW(),h=mH(),k=mv.k,mx=mv.cx+(px-w/2)*k,my=mv.cy+(py-h/2)*k;mv.k=k*f;clampMap();mv.cx=mx-(px-w/2)*mv.k;mv.cy=my-(py-h/2)*mv.k;clampMap();renderMap()}
 let mStart=null;
 gestures(mapEl,{
   onPan:(ph,dx,dy)=>{if(ph==='start'){mStart={...mv};mapEl.style.cursor='grabbing';return}mv.cx=mStart.cx-dx*mv.k;mv.cy=mStart.cy-dy*mv.k;clampMap();renderMap()},
   onPinch:(ph,st,f,mx,my)=>{if(ph==='start'){st.v={...mv};return}const v=st.v,w=mW(),h=mH(),ax=v.cx+(st.mx-w/2)*v.k,ay=v.cy+(st.my-h/2)*v.k;mv.k=v.k*f;clampMap();mv.cx=ax-(mx-w/2)*mv.k;mv.cy=ay-(my-h/2)*mv.k;clampMap();renderMap()},
   onTap:(t,px,py)=>{mapEl.style.cursor='';if(pick){const w=mW(),h=mH(),x=mv.cx+(px-w/2)*mv.k,y=mv.cy+(py-h/2)*mv.k;finishPick(+(90-y/10).toFixed(3),+(x/10-180).toFixed(3));return}
-    const d=t.closest&&t.closest('[data-id]');if(d)openDetail(d.dataset.id)}});
+    const d=t.closest&&t.closest('[data-id]');if(d){qa=null;openDetail(d.dataset.id);return}
+    const w=mW(),h=mH(),x=mv.cx+(px-w/2)*mv.k,y=mv.cy+(py-h/2)*mv.k;qa={lat:+(90-y/10).toFixed(3),lon:+(x/10-180).toFixed(3)};renderMap()}});
 mapEl.addEventListener('pointerup',()=>{mapEl.style.cursor=''});
 mapEl.addEventListener('wheel',e=>{e.preventDefault();const r=mapEl.getBoundingClientRect();mZoom(e.clientX-r.left,e.clientY-r.top,Math.exp(e.deltaY*.0025*(e.ctrlKey?3:1)))},{passive:false});
 $('#mIn').onclick=()=>mZoom(mW()/2,mH()/2,.6);
@@ -461,7 +475,7 @@ let scrim=null;
 function openSheet(html,onReady){closeSheet();scrim=document.createElement('div');scrim.className='scrim';scrim.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;document.body.appendChild(scrim);
   scrim.addEventListener('click',e=>{if(e.target===scrim)closeSheet()});scrim.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);onReady&&onReady(scrim.firstElementChild);const f=scrim.querySelector('h2,[autofocus]');if(f){f.tabIndex=-1;f.focus({preventScroll:true})}}
 function closeSheet(){if(scrim){scrim.remove();scrim=null}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(scrim)closeSheet();else if(pick)cancelPick()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(scrim)closeSheet();else if(pick)cancelPick();else if(qa){qa=null;renderMap()}}});
 function sigHTML(s){if(!s)return'';return String(s).replace(/<br\s*\/?>/gi,'\n').split('\n').map(l=>{const m=/^(\s*)([*\-•])\s+(.*)$/.exec(l);if(/^\s*##\s+/.test(l))return`<h4>${esc(l.replace(/^\s*##\s+/,''))}</h4>`;
   if(m){const lv=Math.min(3,1+Math.floor(m[1].replace(/\t/g,'  ').length/2));return`<div class="b l${lv}">${esc(m[3])}</div>`}return l.trim()?`<p>${esc(l)}</p>`:''}).join('')}
 const safeImg=s=>typeof s==='string'&&(/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s)||/^https:\/\//i.test(s));
@@ -498,8 +512,8 @@ function focusTLquiet(it){const a=it.start,b=it.end??it.start,s=view.u1-view.u0,
 
 /* ---------- editor ---------- */
 function yrParts(y){if(y==null)return['','CE'];return y<0?[String(-y),'BCE']:[String(y),'CE']}
-function openEditor(it){
-  draft=it?JSON.parse(JSON.stringify(it)):{id:null,title:'',start:null,end:null,lat:null,lon:null,altNames:'',definition:'',significance:'',location:'',timePeriod:'',image:'',tags:[]};
+function openEditor(it,place){
+  draft=it?JSON.parse(JSON.stringify(it)):{id:null,title:'',start:null,end:null,lat:place?place.lat:null,lon:place?place.lon:null,altNames:'',definition:'',significance:'',location:'',timePeriod:'',image:'',tags:[]};
   renderEditor();
 }
 function renderEditor(err){
@@ -514,8 +528,8 @@ function renderEditor(err){
       <div class="f"><span class="lbl">End year</span><div class="yr"><input type="number" id="eEY" min="1" inputmode="numeric" value="${esc(ey)}" aria-label="End year"><select id="eEE" aria-label="End era"><option${ee==='BCE'?' selected':''}>BCE</option><option${ee==='CE'?' selected':''}>CE</option></select></div><span class="help">Leave blank for a single event (a diamond). Fill it in for a bar.</span></div>
     </div>
     <div class="f"><span class="lbl">Place on the map</span>
-      <div class="row2"><input type="number" step="any" id="eLat" placeholder="Latitude" aria-label="Latitude" value="${d.lat??''}"><input type="number" step="any" id="eLon" placeholder="Longitude" aria-label="Longitude" value="${d.lon??''}"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" type="button" id="ePick">Pick on the map</button>${d.lat!=null?'<button class="btn sm" type="button" id="eNoLoc">Remove from map</button>':''}</div></div>
+      <span class="help">${d.lat!=null?'Placed on the map.':'Not on the map yet.'}</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><button class="btn sm" type="button" id="ePick">${d.lat!=null?'Move it on the map':'Pick on the map'}</button>${d.lat!=null?'<button class="btn sm" type="button" id="eNoLoc">Remove from map</button>':''}</div></div>
     <div class="f"><label for="eAlt">Also called</label><input type="text" id="eAlt" value="${esc(d.altNames)}"></div>
     <div class="f"><label for="eDef">Definition</label><textarea id="eDef">${esc(d.definition)}</textarea></div>
     <div class="f"><label for="eSig">Significance</label><textarea class="big" id="eSig">${esc(d.significance)}</textarea><span class="help">One point per line. Start a line with * for a bullet, two spaces then * for a sub-bullet, ## for a small heading.</span></div>
@@ -546,7 +560,7 @@ function readForm(sh){const g=id=>sh.querySelector(id);if(!g('#eTitle'))return;
   draft.start=sy==null||isNaN(sy)?null:(g('#eSE').value==='BCE'?-Math.abs(sy):Math.abs(sy));
   draft.end=ey==null||isNaN(ey)?null:(g('#eEE').value==='BCE'?-Math.abs(ey):Math.abs(ey));
   draft._bad=(sy!=null&&(isNaN(sy)||sy===0))||(ey!=null&&(isNaN(ey)||ey===0));
-  const la=numOrNull(g('#eLat').value),lo=numOrNull(g('#eLon').value);draft.lat=la;draft.lon=lo}
+}
 function saveDraft(){const d=draft;
   if(!d.title)return renderEditor('Give it a term or title.');
   if(d._bad)return renderEditor('Years must be whole numbers above 0. Use the BCE/CE menu for the era.');
