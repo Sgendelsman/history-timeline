@@ -260,7 +260,7 @@ const store={
 let saveT=0;
 function saveSoon(){clearTimeout(saveT);saveT=setTimeout(()=>{store.set('data',data);store.set('meta',meta)},400)}
 function commit(){meta.changed=true;saveSoon();badge();refreshAll()}
-function badge(){const on=ghOk();$('#btnSave').hidden=$('#btnReload').hidden=!on;$('#unsavedGh').hidden=!(on&&meta.changed);$('#unsaved').hidden=on||!meta.changed}
+function badge(){const on=ghOk();$('#btnSave').hidden=$('#btnReload').hidden=!on;$('#unsavedGh').hidden=!(on&&meta.changed);$('#unsaved').hidden=true}
 
 /* ---------- years and tags ---------- */
 const T=y=>scale==='linear'?y:-Math.log10(2100-y);
@@ -613,24 +613,13 @@ function openData(showCopy){
   const n=data.items.length,last=meta.lastExport?new Date(meta.lastExport).toLocaleString():'never';
   openSheet(`<div class="sh-head"><h2>Your data</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
   <div class="sh-body">
-    <div class="dsec"><h3>${n} entries, saved in this browser</h3><p>${ghOk()?`Synced with GitHub: ${esc(gh.owner+'/'+gh.repo)}. Last saved or loaded: ${esc(meta.lastSync?new Date(meta.lastSync).toLocaleString():'never')}${meta.changed?' · <b style="color:var(--ink)">changes not saved yet</b>':''}.`:`Last exported: ${esc(last)}${meta.changed?' · <b style="color:var(--ink)">changes since then</b>':''}. Browsers can clear saved data, so save to GitHub or export after a study session.`}</p></div>
+    <div class="dsec"><h3>${n} entries, saved in this browser</h3><p>${ghOk()?`Synced with GitHub: ${esc(gh.owner+'/'+gh.repo)}. Last saved or loaded: ${esc(meta.lastSync?new Date(meta.lastSync).toLocaleString():'never')}${meta.changed?' · <b style="color:var(--ink)">changes not saved yet</b>':''}.`:'Not connected to GitHub yet. Browsers can clear saved data, so connect below and save after each study session.'}</p></div>
     ${ghSection()}
-    <div class="dsec"><h3>Export</h3><p>Saves every entry, picture and colour as one .json file.</p><div class="btns"><button class="btn primary" type="button" id="dxExport">Export file</button><button class="btn" type="button" id="dxCopy">Copy as text</button></div><div id="dxCopyOut"></div></div>
-    <div class="dsec"><h3>Import</h3><p>Open a file you exported on another device. “Replace” swaps in that file; “Merge” adds its new entries and updates matching ones.</p><div class="btns"><button class="btn" type="button" id="dxOpen">Open file (replace)</button><button class="btn" type="button" id="dxMerge">Merge file</button><button class="btn" type="button" id="dxPaste">Paste text</button></div><div id="dxPasteBox"></div></div>
-    <div class="dsec"><h3>Anki cards</h3><p>In Anki, export Notes in Plain Text (.txt). Each card becomes an entry; cards with a time period like “c. 1792–1750 BCE” are placed on the timeline. Pick places on the map yourself.</p><div class="btns"><button class="btn" type="button" id="dxAnki">Import Anki .txt</button></div></div>
     <div class="dsec"><h3>Starter set</h3><p>The 56 civilization bars and 55 key events, from your cards and outline, all marked (AI). Adding it again restores any you deleted or changed.</p><div class="btns"><button class="btn" type="button" id="dxStarter">Add starter set</button></div></div>
     <div class="dsec"><h3>Region colours</h3><div class="colors">${data.tags.map((t,i)=>`<label><input type="color" data-i="${i}" value="${esc(t.color)}">${esc(human(t.name))}</label>`).join('')}</div></div>
     <div class="dsec"><h3>Clear all data</h3><p>Removes every entry so you can write your own from scratch. Region tags and colours stay. The starter set can be added back any time.</p><div class="btns"><button class="btn danger" type="button" id="dxClear">Clear all data…</button></div></div>
   </div>`,sh=>{
     wireGh(sh);
-    sh.querySelector('#dxExport').onclick=doExport;
-    const copy=sh.querySelector('#dxCopy');copy.onclick=async()=>{const json=exportJSON();try{await navigator.clipboard.writeText(json);toast('Copied. Paste it into a file or a Google Doc.');meta.lastExport=Date.now();meta.changed=false;saveSoon();badge()}catch(e){sh.querySelector('#dxCopyOut').innerHTML=`<p style="margin:8px 0 4px">Copy this text and save it as a .json file:</p><textarea class="paste" readonly></textarea>`;const ta=sh.querySelector('#dxCopyOut textarea');ta.value=json;ta.select()}};
-    if(showCopy)copy.click();
-    sh.querySelector('#dxOpen').onclick=()=>{importMode='replace';$('#fileJson').click()};
-    sh.querySelector('#dxMerge').onclick=()=>{importMode='merge';$('#fileJson').click()};
-    sh.querySelector('#dxPaste').onclick=()=>{const box=sh.querySelector('#dxPasteBox');box.innerHTML=`<textarea class="paste" placeholder="Paste the exported text here" style="margin-top:8px"></textarea><div class="btns" style="margin-top:6px"><button class="btn sm" type="button" data-m="replace">Replace with this</button><button class="btn sm" type="button" data-m="merge">Merge this</button></div>`;
-      box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(loadJSON(box.querySelector('textarea').value,b.dataset.m))closeSheet()})};
-    sh.querySelector('#dxAnki').onclick=()=>$('#fileAnki').click();
     sh.querySelector('#dxStarter').onclick=()=>{loadJSON(JSON.stringify(STARTER),'merge');closeSheet()};
     sh.querySelectorAll('.colors input').forEach(inp=>inp.oninput=()=>{data.tags[+inp.dataset.i].color=inp.value;commit()});
     sh.querySelector('#dxClear').onclick=openClear;
@@ -638,17 +627,16 @@ function openData(showCopy){
 function openClear(){const n=data.items.length;
   openSheet(`<div class="sh-head"><h2>Clear all data?</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
   <div class="sh-body"><p class="def">This deletes all ${n} entries, with their pictures and map places, from this browser. It can’t be undone.</p>
-    <p>Your region tags and colours stay. Files you exported earlier aren’t touched, and the starter set can be added back from Data.</p>
-    ${meta.changed?'<p class="err">You have changes that aren’t in an exported file yet.</p>':''}
-    <div class="acts"><button class="btn danger" type="button" id="cYes">Yes, clear everything</button><button class="btn" type="button" id="cExport">Export first</button><button class="btn right" type="button" data-close>Cancel</button></div></div>`,sh=>{
+    <p>Your region tags and colours stay, and the starter set can be added back from Data.${ghOk()?' The copy on GitHub isn’t touched until you press Save, so Reload brings it back.':''}</p>
+    ${ghOk()&&meta.changed?'<p class="err">You have changes that aren’t saved to GitHub yet.</p>':''}
+    <div class="acts"><button class="btn danger" type="button" id="cYes">Yes, clear everything</button><button class="btn right" type="button" data-close>Cancel</button></div></div>`,sh=>{
     sh.querySelector('#cYes').onclick=()=>{data={tags:data.tags,items:[]};sel=null;lastDeleted=null;commit();meta.changed=false;saveSoon();badge();closeSheet();toast('All entries cleared')};
-    sh.querySelector('#cExport').onclick=doExport;
   })}
 $('#btnData').onclick=()=>openData();
 $('#btnAdd').onclick=()=>openEditor(null);
 
 /* ---------- GitHub sync ---------- */
-const GH_KEY='ht-github',inClaude=!!(window.claude&&typeof window.claude.use==='function');
+const GH_OWNER='sgendelsman',GH_REPO='history-timeline-data',GH_KEY='ht-github',inClaude=!!(window.claude&&typeof window.claude.use==='function');
 let gh=null;try{gh=JSON.parse(localStorage.getItem(GH_KEY)||'null')}catch(e){}
 function ghOk(){return !inClaude&&!!(gh&&gh.owner&&gh.repo&&gh.token)}
 function ghStore(){try{gh?localStorage.setItem(GH_KEY,JSON.stringify(gh)):localStorage.removeItem(GH_KEY)}catch(e){toast('This browser won’t keep the GitHub settings.')}}
@@ -692,19 +680,17 @@ function ghSection(){
   if(ghOk())return `<div class="dsec"><h3>Save to GitHub</h3><p>Connected to <b style="color:var(--ink)">${esc(gh.owner)}/${esc(gh.repo)}</b>, file ${esc(gh.path)} on ${esc(gh.branch)}. Use Save and Reload at the top of the page.</p>
     <p><label style="display:inline-flex;gap:6px;align-items:center;color:var(--ink);font-weight:600"><input type="checkbox" id="ghAuto"${gh.autoLoad!==false?' checked':''}> Load from GitHub when the page opens</label></p>
     <div class="btns"><button class="btn" type="button" id="ghOut">Disconnect this device</button></div></div>`;
-  const host=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
-  return `<div class="dsec"><h3>Save to GitHub</h3><p>Keep your entries in a private GitHub repository and load them on any device. Each device needs a token once: on GitHub, open Settings → Developer settings → Fine-grained tokens → Generate new token, give it access to only your data repository, and set Contents to “Read and write”.</p>
-    <form id="ghForm" method="post" action="#" novalidate><div class="row2"><div class="f"><label for="ghOwner">GitHub username</label><input type="text" id="ghOwner" name="username" value="${esc(host)}" autocapitalize="off" autocomplete="username" spellcheck="false"></div>
-    <div class="f"><label for="ghRepo">Data repository</label><input type="text" id="ghRepo" value="history-timeline-data" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>
-    <div class="f"><label for="ghToken">Token</label><input type="password" id="ghToken" name="password" autocomplete="current-password" placeholder="github_pat_…"><span class="help">Stays on this device only, never in your data or exports. When Safari offers to save it as a password, say yes: your other Apple devices will then offer to fill it in.</span></div>
+  return `<div class="dsec"><h3>Save to GitHub</h3><p>Paste your GitHub token to save and load your entries on any device. Each device needs it once.</p>
+    <form id="ghForm" method="post" action="#" novalidate><input type="text" name="username" autocomplete="username" value="${GH_OWNER}" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+    <div class="f"><label for="ghToken">Token</label><input type="password" id="ghToken" name="password" autocomplete="current-password" placeholder="github_pat_…"><span class="help">Stays on this device only, never in your saved entries. When Safari offers to save it as a password, say yes: your other Apple devices will then offer to fill it in.</span></div>
     <div id="ghMsg"></div><div class="btns"><button class="btn primary" type="submit">Connect</button></div></form></div>`}
 function wireGh(sh){
   const a=sh.querySelector('#ghAuto');if(a)a.onchange=()=>{gh.autoLoad=a.checked;ghStore()};
   const o=sh.querySelector('#ghOut');if(o)o.onclick=()=>{gh=null;ghStore();meta.ghSha=null;saveSoon();badge();openData();toast('This device is disconnected from GitHub')};
   const f=sh.querySelector('#ghForm');if(!f)return;
   f.onsubmit=async e=>{e.preventDefault();const msg=sh.querySelector('#ghMsg');const v=id=>sh.querySelector(id).value.trim();
-    const cand={owner:v('#ghOwner'),repo:v('#ghRepo'),token:v('#ghToken'),branch:'main',path:'timeline-data.json',autoLoad:true};
-    if(!cand.owner||!cand.repo||!cand.token){msg.innerHTML='<p class="err">Fill in all three.</p>';return}
+    const cand={owner:GH_OWNER,repo:GH_REPO,token:v('#ghToken'),branch:'main',path:'timeline-data.json',autoLoad:true};
+    if(!cand.token){msg.innerHTML='<p class="err">Paste your token first.</p>';return}
     msg.innerHTML='<p>Checking…</p>';const prev=gh;gh=cand;
     try{const r=await ghFetch(ghRepoPath());if(!r.ok)throw await ghErr(r);const repo=await r.json();gh.branch=repo.default_branch||'main';
       const remote=await ghSha();ghStore();meta.ghSha=null;saveSoon();badge();
