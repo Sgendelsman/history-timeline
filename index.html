@@ -472,8 +472,10 @@ new ResizeObserver(()=>applySplit()).observe(panesEl);
 
 /* ---------- sheets ---------- */
 let scrim=null;
-function openSheet(html,onReady){closeSheet();scrim=document.createElement('div');scrim.className='scrim';scrim.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;document.body.appendChild(scrim);
-  scrim.addEventListener('click',e=>{if(e.target===scrim)closeSheet()});scrim.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);onReady&&onReady(scrim.firstElementChild);const f=scrim.querySelector('h2,[autofocus]');if(f){f.tabIndex=-1;f.focus({preventScroll:true})}}
+function openSheet(html,onReady,opts={}){closeSheet();scrim=document.createElement('div');scrim.className='scrim';scrim.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" data-kind="${opts.kind||''}">${html}</div>`;document.body.appendChild(scrim);
+  scrim.addEventListener('click',e=>{if(e.target===scrim)closeSheet()});scrim.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);onReady&&onReady(scrim.firstElementChild);
+  if(opts.scrollTop!=null){scrim.firstElementChild.scrollTop=opts.scrollTop;return}
+  const f=scrim.querySelector('h2,[autofocus]');if(f){f.tabIndex=-1;f.focus({preventScroll:true})}}
 function closeSheet(){if(scrim){scrim.remove();scrim=null}}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(scrim)closeSheet();else if(pick)cancelPick();else if(qa){qa=null;renderMap()}}});
 function sigHTML(s){if(!s)return'';return String(s).replace(/<br\s*\/?>/gi,'\n').split('\n').map(l=>{const m=/^(\s*)([*\-•])\s+(.*)$/.exec(l);if(/^\s*##\s+/.test(l))return`<h4>${esc(l.replace(/^\s*##\s+/,''))}</h4>`;
@@ -517,6 +519,7 @@ function openEditor(it,place){
   renderEditor();
 }
 function renderEditor(err){
+  const prev=scrim&&scrim.querySelector('.sheet[data-kind="editor"]'),keep=prev&&!err?prev.scrollTop:null;
   const d=draft,[sy,se]=yrParts(d.start),[ey,ee]=yrParts(d.end);
   const tagNames=data.tags.map(t=>t.name);
   openSheet(`<div class="sh-head"><h2>${d.id?'Edit entry':'New entry'}</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
@@ -547,10 +550,11 @@ function renderEditor(err){
     const nl=sh.querySelector('#eNoLoc');if(nl)nl.onclick=()=>{readForm(sh);draft.lat=draft.lon=null;renderEditor()};
     sh.querySelector('#eImg').onclick=()=>{readForm(sh);$('#fileImg').click()};
     const ni=sh.querySelector('#eNoImg');if(ni)ni.onclick=()=>{readForm(sh);draft.image='';renderEditor()};
-    sh.querySelector('.tagpick').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;readForm(sh);const n=b.dataset.t;draft.tags=draft.tags.includes(n)?draft.tags.filter(x=>x!==n):[...draft.tags,n];renderEditor()};
+    sh.querySelector('.tagpick').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;e.preventDefault();const n=b.dataset.t,on=!draft.tags.includes(n);
+      draft.tags=on?[...draft.tags,n]:draft.tags.filter(x=>x!==n);b.classList.toggle('off',!on);b.setAttribute('aria-pressed',String(on))};
     sh.querySelector('#eAddTag').onclick=()=>{readForm(sh);const n=sh.querySelector('#eNewTag').value.trim();if(!n)return;ensureTag(n);if(!draft.tags.includes(n))draft.tags.push(n);renderChips();renderEditor()};
-    if(!d.id)setTimeout(()=>{const t=sh.querySelector('#eTitle');t&&t.focus()},50);
-  });
+    if(!d.id&&keep==null)setTimeout(()=>{const t=sh.querySelector('#eTitle');t&&t.focus({preventScroll:true})},50);
+  },{kind:'editor',scrollTop:keep});
 }
 function numOrNull(v){v=String(v).trim();if(v==='')return null;const n=Number(v);return isFinite(n)?n:NaN}
 function readForm(sh){const g=id=>sh.querySelector(id);if(!g('#eTitle'))return;
