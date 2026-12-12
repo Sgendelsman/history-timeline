@@ -630,7 +630,7 @@ function openClear(){const n=data.items.length;
     <p>Your region tags and colours stay, and the starter set can be added back from Data.${ghOk()?' The copy on GitHub isn’t touched until you press Save, so Reload brings it back.':''}</p>
     ${ghOk()&&meta.changed?'<p class="err">You have changes that aren’t saved to GitHub yet.</p>':''}
     <div class="acts"><button class="btn danger" type="button" id="cYes">Yes, clear everything</button><button class="btn right" type="button" data-close>Cancel</button></div></div>`,sh=>{
-    sh.querySelector('#cYes').onclick=()=>{data={tags:data.tags,items:[]};sel=null;lastDeleted=null;commit();meta.changed=false;saveSoon();badge();closeSheet();toast('All entries cleared')};
+    sh.querySelector('#cYes').onclick=()=>{data={tags:data.tags,items:[]};sel=null;lastDeleted=null;commit();closeSheet();toast('All entries cleared')};
   })}
 $('#btnData').onclick=()=>openData();
 $('#btnAdd').onclick=()=>openEditor(null);
@@ -662,7 +662,7 @@ async function ghSave(force){if(!ghOk()||ghBusy)return;busy(true,'save');
 async function ghLoad(quiet){if(!ghOk()||ghBusy)return;busy(true,'load');
   try{const res=await ghRead();
     if(!res){if(!quiet)toast('There’s no data on GitHub yet. Press Save to put this device’s entries there.');return}
-    if(res.sha&&res.sha===meta.ghSha&&!meta.changed){meta.lastSync=Date.now();saveSoon();if(!quiet)toast('Already up to date');return}
+    if(quiet&&res.sha&&res.sha===meta.ghSha&&!meta.changed){meta.lastSync=Date.now();saveSoon();return}
     if(loadJSON(res.text,'replace')){meta.ghSha=res.sha;meta.changed=false;meta.lastSync=Date.now();saveSoon();badge();closeSheet();toast(`Loaded ${data.items.length} entries from GitHub`)}}
   catch(e){toast(e.message||'Couldn’t reach GitHub. Check your connection.')}finally{busy(false)}}
 function ghReloadAsk(){if(!meta.changed)return ghLoad();
