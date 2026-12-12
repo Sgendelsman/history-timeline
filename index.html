@@ -669,9 +669,9 @@ function ghSection(){
     <div class="btns"><button class="btn" type="button" id="ghOut">Disconnect this device</button></div></div>`;
   const host=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
   return `<div class="dsec"><h3>Save to GitHub</h3><p>Keep your entries in a private GitHub repository and load them on any device. Each device needs a token once: on GitHub, open Settings → Developer settings → Fine-grained tokens → Generate new token, give it access to only your data repository, and set Contents to “Read and write”.</p>
-    <form id="ghForm" novalidate><div class="row2"><div class="f"><label for="ghOwner">GitHub username</label><input type="text" id="ghOwner" value="${esc(host)}" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <form id="ghForm" method="post" action="#" novalidate><div class="row2"><div class="f"><label for="ghOwner">GitHub username</label><input type="text" id="ghOwner" name="username" value="${esc(host)}" autocapitalize="off" autocomplete="username" spellcheck="false"></div>
     <div class="f"><label for="ghRepo">Data repository</label><input type="text" id="ghRepo" value="history-timeline-data" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>
-    <div class="f"><label for="ghToken">Token</label><input type="password" id="ghToken" autocomplete="off" placeholder="github_pat_…"><span class="help">Stays on this device only. It’s never put in your data or exports.</span></div>
+    <div class="f"><label for="ghToken">Token</label><input type="password" id="ghToken" name="password" autocomplete="current-password" placeholder="github_pat_…"><span class="help">Stays on this device only, never in your data or exports. When Safari offers to save it as a password, say yes: your other Apple devices will then offer to fill it in.</span></div>
     <div id="ghMsg"></div><div class="btns"><button class="btn primary" type="submit">Connect</button></div></form></div>`}
 function wireGh(sh){
   const a=sh.querySelector('#ghAuto');if(a)a.onchange=()=>{gh.autoLoad=a.checked;ghStore()};
