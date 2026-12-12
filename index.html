@@ -130,7 +130,7 @@ body.compact .sheet{border-radius:16px 16px 0 0;max-height:92%;width:100%;paddin
 form .f{margin:0 0 12px;display:flex;flex-direction:column;gap:4px}
 form label,.lbl{font-weight:700;font-size:14px}
 form .help{color:var(--muted);font-size:13px}
-form input[type=text],form input[type=number],form textarea,form select{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:16px;background:var(--bg);width:100%}
+form input[type=text],form input[type=password],form input[type=number],form textarea,form select{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:16px;background:var(--bg);width:100%}
 form textarea{min-height:90px;resize:vertical}
 form textarea.big{min-height:170px}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -158,6 +158,8 @@ form textarea.big{min-height:170px}
   <header class="gut">
     <h1>History timeline</h1>
     <button class="btn" id="btnList" type="button">List</button>
+    <button class="btn" id="btnReload" type="button" hidden title="Load the copy saved on GitHub">Reload</button>
+    <button class="btn" id="btnSave" type="button" hidden title="Save to GitHub">Save <span class="dot-badge" id="unsavedGh" hidden title="Changes not saved to GitHub yet"></span></button>
     <button class="btn" id="btnData" type="button">Data <span class="dot-badge" id="unsaved" hidden title="Changes not exported yet"></span></button>
     <button class="btn primary" id="btnAdd" type="button">+ Add</button>
   </header>
@@ -249,7 +251,7 @@ const store={
 let saveT=0;
 function saveSoon(){clearTimeout(saveT);saveT=setTimeout(()=>{store.set('data',data);store.set('meta',meta)},400)}
 function commit(){meta.changed=true;saveSoon();badge();refreshAll()}
-function badge(){$('#unsaved').hidden=!meta.changed}
+function badge(){const on=ghOk();$('#btnSave').hidden=$('#btnReload').hidden=!on;$('#unsavedGh').hidden=!(on&&meta.changed);$('#unsaved').hidden=on||!meta.changed}
 
 /* ---------- years and tags ---------- */
 const T=y=>scale==='linear'?y:-Math.log10(2100-y);
@@ -586,7 +588,8 @@ function openData(showCopy){
   const n=data.items.length,last=meta.lastExport?new Date(meta.lastExport).toLocaleString():'never';
   openSheet(`<div class="sh-head"><h2>Your data</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
   <div class="sh-body">
-    <div class="dsec"><h3>${n} entries, saved in this browser</h3><p>Last exported: ${esc(last)}${meta.changed?' · <b style="color:var(--ink)">changes since then</b>':''}. Browsers can clear saved data, so export after a study session and keep the file in Google Drive.</p></div>
+    <div class="dsec"><h3>${n} entries, saved in this browser</h3><p>${ghOk()?`Synced with GitHub: ${esc(gh.owner+'/'+gh.repo)}. Last saved or loaded: ${esc(meta.lastSync?new Date(meta.lastSync).toLocaleString():'never')}${meta.changed?' · <b style="color:var(--ink)">changes not saved yet</b>':''}.`:`Last exported: ${esc(last)}${meta.changed?' · <b style="color:var(--ink)">changes since then</b>':''}. Browsers can clear saved data, so save to GitHub or export after a study session.`}</p></div>
+    ${ghSection()}
     <div class="dsec"><h3>Export</h3><p>Saves every entry, picture and colour as one .json file.</p><div class="btns"><button class="btn primary" type="button" id="dxExport">Export file</button><button class="btn" type="button" id="dxCopy">Copy as text</button></div><div id="dxCopyOut"></div></div>
     <div class="dsec"><h3>Import</h3><p>Open a file you exported on another device. “Replace” swaps in that file; “Merge” adds its new entries and updates matching ones.</p><div class="btns"><button class="btn" type="button" id="dxOpen">Open file (replace)</button><button class="btn" type="button" id="dxMerge">Merge file</button><button class="btn" type="button" id="dxPaste">Paste text</button></div><div id="dxPasteBox"></div></div>
     <div class="dsec"><h3>Anki cards</h3><p>In Anki, export Notes in Plain Text (.txt). Each card becomes an entry; cards with a time period like “c. 1792–1750 BCE” are placed on the timeline. Pick places on the map yourself.</p><div class="btns"><button class="btn" type="button" id="dxAnki">Import Anki .txt</button></div></div>
@@ -594,6 +597,7 @@ function openData(showCopy){
     <div class="dsec"><h3>Region colours</h3><div class="colors">${data.tags.map((t,i)=>`<label><input type="color" data-i="${i}" value="${esc(t.color)}">${esc(human(t.name))}</label>`).join('')}</div></div>
     <div class="dsec"><h3>Clear all data</h3><p>Removes every entry so you can write your own from scratch. Region tags and colours stay. The starter set can be added back any time.</p><div class="btns"><button class="btn danger" type="button" id="dxClear">Clear all data…</button></div></div>
   </div>`,sh=>{
+    wireGh(sh);
     sh.querySelector('#dxExport').onclick=doExport;
     const copy=sh.querySelector('#dxCopy');copy.onclick=async()=>{const json=exportJSON();try{await navigator.clipboard.writeText(json);toast('Copied. Paste it into a file or a Google Doc.');meta.lastExport=Date.now();meta.changed=false;saveSoon();badge()}catch(e){sh.querySelector('#dxCopyOut').innerHTML=`<p style="margin:8px 0 4px">Copy this text and save it as a .json file:</p><textarea class="paste" readonly></textarea>`;const ta=sh.querySelector('#dxCopyOut textarea');ta.value=json;ta.select()}};
     if(showCopy)copy.click();
@@ -618,6 +622,74 @@ function openClear(){const n=data.items.length;
 $('#btnData').onclick=()=>openData();
 $('#btnAdd').onclick=()=>openEditor(null);
 
+/* ---------- GitHub sync ---------- */
+const GH_KEY='ht-github',inClaude=!!(window.claude&&typeof window.claude.use==='function');
+let gh=null;try{gh=JSON.parse(localStorage.getItem(GH_KEY)||'null')}catch(e){}
+function ghOk(){return !inClaude&&!!(gh&&gh.owner&&gh.repo&&gh.token)}
+function ghStore(){try{gh?localStorage.setItem(GH_KEY,JSON.stringify(gh)):localStorage.removeItem(GH_KEY)}catch(e){toast('This browser won’t keep the GitHub settings.')}}
+function b64(str){const by=new TextEncoder().encode(str);let s='';for(let i=0;i<by.length;i+=0x8000)s+=String.fromCharCode.apply(null,by.subarray(i,i+0x8000));return btoa(s)}
+function ghFetch(path,opts={}){return fetch('https://api.github.com'+path,{...opts,cache:'no-store',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+gh.token,'X-GitHub-Api-Version':'2022-11-28',...(opts.headers||{})}})}
+const ghRepoPath=()=>`/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}`;
+const ghFile=()=>ghRepoPath()+'/contents/'+gh.path.split('/').map(encodeURIComponent).join('/');
+async function ghErr(r){let m='';try{m=(await r.json()).message||''}catch(e){}
+  const msg={401:'GitHub didn’t accept the token. It may have expired: make a new one and connect again.',403:'The token isn’t allowed to do that. It needs Contents: Read and write on this repository.',404:'GitHub couldn’t find that repository or branch. Check the names, and that the token was given access to it.'}[r.status]||`GitHub error ${r.status}${m?': '+m:''}`;
+  const e=new Error(msg);e.status=r.status;return e}
+async function ghSha(){const r=await ghFetch(ghFile()+'?ref='+encodeURIComponent(gh.branch));if(r.status===404)return null;if(!r.ok)throw await ghErr(r);return (await r.json()).sha}
+async function ghRead(){const r=await ghFetch(ghFile()+'?ref='+encodeURIComponent(gh.branch),{headers:{Accept:'application/vnd.github.raw+json'}});if(r.status===404)return null;if(!r.ok)throw await ghErr(r);const text=await r.text();return{text,sha:await ghSha()}}
+let ghBusy=false;
+function busy(on,which){ghBusy=on;const s=$('#btnSave'),l=$('#btnReload');s.disabled=l.disabled=on;l.firstChild.textContent=on&&which==='load'?'Loading… ':'Reload';s.firstChild.textContent=on&&which==='save'?'Saving… ':'Save '}
+async function ghSave(force){if(!ghOk()||ghBusy)return;busy(true,'save');
+  try{const body={message:`Update timeline data (${localDate()})`,content:b64(exportJSON()),branch:gh.branch};
+    const sha=force?await ghSha():meta.ghSha;if(sha)body.sha=sha;
+    const r=await ghFetch(ghFile(),{method:'PUT',body:JSON.stringify(body)});
+    if(!force&&(r.status===409||r.status===422)){busy(false);return ghConflict()}
+    if(!r.ok)throw await ghErr(r);
+    const j=await r.json();meta.ghSha=j.content.sha;meta.changed=false;meta.lastSync=Date.now();saveSoon();badge();closeSheet();toast('Saved to GitHub')}
+  catch(e){toast(e.message||'Couldn’t reach GitHub. Check your connection.')}finally{busy(false)}}
+async function ghLoad(quiet){if(!ghOk()||ghBusy)return;busy(true,'load');
+  try{const res=await ghRead();
+    if(!res){if(!quiet)toast('There’s no data on GitHub yet. Press Save to put this device’s entries there.');return}
+    if(res.sha&&res.sha===meta.ghSha&&!meta.changed){meta.lastSync=Date.now();saveSoon();if(!quiet)toast('Already up to date');return}
+    if(loadJSON(res.text,'replace')){meta.ghSha=res.sha;meta.changed=false;meta.lastSync=Date.now();saveSoon();badge();closeSheet();toast(`Loaded ${data.items.length} entries from GitHub`)}}
+  catch(e){toast(e.message||'Couldn’t reach GitHub. Check your connection.')}finally{busy(false)}}
+function ghReloadAsk(){if(!meta.changed)return ghLoad();
+  openSheet(`<div class="sh-head"><h2>Replace this device’s entries?</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
+  <div class="sh-body"><p class="def">This device has changes that aren’t saved to GitHub. Reloading replaces them with the GitHub copy.</p>
+  <div class="acts"><button class="btn danger" type="button" id="rYes">Reload and lose my changes</button><button class="btn" type="button" id="rSave">Save mine instead</button><button class="btn right" type="button" data-close>Cancel</button></div></div>`,sh=>{
+    sh.querySelector('#rYes').onclick=()=>{closeSheet();ghLoad()};sh.querySelector('#rSave').onclick=()=>{closeSheet();ghSave()}})}
+function ghConflict(){
+  openSheet(`<div class="sh-head"><h2>GitHub has a different copy</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
+  <div class="sh-body"><p class="def">Another device saved to GitHub since this one last loaded from it.</p><p>Reload to get that copy (this device’s unsaved changes are lost), or overwrite it with this device’s entries (the other device’s changes are lost, though GitHub keeps every old version in the repository’s history).</p>
+  <div class="acts"><button class="btn primary" type="button" id="cLoad">Reload the GitHub copy</button><button class="btn danger" type="button" id="cOver">Overwrite with mine</button><button class="btn right" type="button" data-close>Cancel</button></div></div>`,sh=>{
+    sh.querySelector('#cLoad').onclick=()=>{meta.changed=false;closeSheet();ghLoad()};sh.querySelector('#cOver').onclick=()=>ghSave(true)})}
+function ghSection(){
+  if(inClaude)return `<div class="dsec"><h3>Save to GitHub</h3><p>GitHub sync works in the copy at sgendelsman.github.io, not inside Claude.</p></div>`;
+  if(ghOk())return `<div class="dsec"><h3>Save to GitHub</h3><p>Connected to <b style="color:var(--ink)">${esc(gh.owner)}/${esc(gh.repo)}</b>, file ${esc(gh.path)} on ${esc(gh.branch)}. Use Save and Reload at the top of the page.</p>
+    <p><label style="display:inline-flex;gap:6px;align-items:center;color:var(--ink);font-weight:600"><input type="checkbox" id="ghAuto"${gh.autoLoad!==false?' checked':''}> Load from GitHub when the page opens</label></p>
+    <div class="btns"><button class="btn" type="button" id="ghOut">Disconnect this device</button></div></div>`;
+  const host=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
+  return `<div class="dsec"><h3>Save to GitHub</h3><p>Keep your entries in a private GitHub repository and load them on any device. Each device needs a token once: on GitHub, open Settings → Developer settings → Fine-grained tokens → Generate new token, give it access to only your data repository, and set Contents to “Read and write”.</p>
+    <form id="ghForm" novalidate><div class="row2"><div class="f"><label for="ghOwner">GitHub username</label><input type="text" id="ghOwner" value="${esc(host)}" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <div class="f"><label for="ghRepo">Data repository</label><input type="text" id="ghRepo" value="history-timeline-data" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>
+    <div class="f"><label for="ghToken">Token</label><input type="password" id="ghToken" autocomplete="off" placeholder="github_pat_…"><span class="help">Stays on this device only. It’s never put in your data or exports.</span></div>
+    <div id="ghMsg"></div><div class="btns"><button class="btn primary" type="submit">Connect</button></div></form></div>`}
+function wireGh(sh){
+  const a=sh.querySelector('#ghAuto');if(a)a.onchange=()=>{gh.autoLoad=a.checked;ghStore()};
+  const o=sh.querySelector('#ghOut');if(o)o.onclick=()=>{gh=null;ghStore();meta.ghSha=null;saveSoon();badge();openData();toast('This device is disconnected from GitHub')};
+  const f=sh.querySelector('#ghForm');if(!f)return;
+  f.onsubmit=async e=>{e.preventDefault();const msg=sh.querySelector('#ghMsg');const v=id=>sh.querySelector(id).value.trim();
+    const cand={owner:v('#ghOwner'),repo:v('#ghRepo'),token:v('#ghToken'),branch:'main',path:'timeline-data.json',autoLoad:true};
+    if(!cand.owner||!cand.repo||!cand.token){msg.innerHTML='<p class="err">Fill in all three.</p>';return}
+    msg.innerHTML='<p>Checking…</p>';const prev=gh;gh=cand;
+    try{const r=await ghFetch(ghRepoPath());if(!r.ok)throw await ghErr(r);const repo=await r.json();gh.branch=repo.default_branch||'main';
+      const remote=await ghSha();ghStore();meta.ghSha=null;saveSoon();badge();
+      if(remote)openSheet(`<div class="sh-head"><h2>Connected</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div><div class="sh-body"><p class="def">GitHub already has saved entries.</p><p>Load them onto this device (replacing the ${data.items.length} entries here), or overwrite them with this device’s entries.</p><div class="acts"><button class="btn primary" type="button" id="kLoad">Load from GitHub</button><button class="btn danger" type="button" id="kOver">Overwrite with this device’s</button></div></div>`,s2=>{s2.querySelector('#kLoad').onclick=()=>{meta.changed=false;ghLoad()};s2.querySelector('#kOver').onclick=()=>ghSave(true)});
+      else openSheet(`<div class="sh-head"><h2>Connected</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div><div class="sh-body"><p class="def">The repository has no timeline data yet.</p><p>Save this device’s ${data.items.length} entries there now? Other devices can then load them.</p><div class="acts"><button class="btn primary" type="button" id="kSave">Save to GitHub</button><button class="btn right" type="button" data-close>Later</button></div></div>`,s2=>{s2.querySelector('#kSave').onclick=()=>ghSave(true)});
+    }catch(err){gh=prev;msg.innerHTML=`<p class="err">${esc(err.message||'Couldn’t reach GitHub.')}</p>`}};
+}
+$('#btnSave').onclick=()=>ghSave();
+$('#btnReload').onclick=ghReloadAsk;
+
 /* ---------- toast ---------- */
 let toastT=0;
 function toast(msg,action){const t=$('#toast');t.innerHTML='';const s=document.createElement('span');s.textContent=msg;t.appendChild(s);if(action){const b=document.createElement('button');b.type='button';b.textContent=action.label;b.onclick=()=>{action.fn();t.hidden=true};t.appendChild(b)}t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},action?7000:3200)}
@@ -633,6 +705,7 @@ function refreshAll(){renderChips();if(!$('#list').hidden)renderList();req()}
   else saveSoon();
   if(m&&typeof m==='object')meta=Object.assign(meta,m);
   badge();refreshAll();
+  if(ghOk()&&gh.autoLoad!==false){if(meta.changed)toast('This device has changes that aren’t saved to GitHub',{label:'Save',fn:()=>ghSave()});else ghLoad(true)}
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{wcache.clear();req()});
 })();
 }
