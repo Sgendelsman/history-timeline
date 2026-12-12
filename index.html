@@ -44,7 +44,15 @@ h1{font:800 22px/1.05 Archivo,system-ui,sans-serif;letter-spacing:-.02em;margin:
 .chip i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
 .chip.off{opacity:.45;background:transparent}
 .chip.off i{background:transparent;border:2px solid var(--c)}
-#panes{display:grid;grid-template-rows:minmax(0,1.2fr) minmax(0,1fr);position:relative;border-top:1px solid var(--line)}
+#panes{display:grid;grid-template-rows:minmax(0,var(--tlh,1.2fr)) 14px minmax(0,1fr);position:relative;border-top:1px solid var(--line)}
+#paneTL{grid-row:1}
+#paneMap{grid-row:3}
+#split{grid-row:2;cursor:row-resize;touch-action:none;display:flex;align-items:center;justify-content:center;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#split span{width:48px;height:4px;border-radius:2px;background:var(--border)}
+#split:hover span,#split.drag span,#split:focus-visible span{background:var(--ink)}
+#split:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+body.compact #split{display:none}
+body.compact #paneTL,body.compact #paneMap{grid-row:1}
 .pane{display:flex;flex-direction:column;min-height:0;position:relative}
 .bar-tools{display:flex;align-items:center;gap:8px;padding-top:6px;padding-bottom:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);font-size:14px}
 .bar-tools .readout{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -185,6 +193,7 @@ form textarea.big{min-height:170px}
       </div>
       <div id="tl" tabindex="0" aria-label="Timeline chart"><div id="axis"></div><div id="tlc"></div></div>
     </section>
+    <div id="split" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the timeline and map" title="Drag to resize · double-click to reset" tabindex="0"><span></span></div>
     <section class="pane" id="paneMap" aria-label="Map">
       <div class="bar-tools gut">
         <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="matchTL" checked> Only what the timeline shows</label>
@@ -426,10 +435,26 @@ $('#listClose').onclick=()=>{if(document.body.classList.contains('compact'))setT
 /* ---------- layout mode and tabs ---------- */
 const mq=matchMedia('(max-width: 759px), (max-height: 560px)');
 function setTab(t){document.body.dataset.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===t));if(document.body.classList.contains('compact'))showList(t==='list');req()}
-function applyMode(){document.body.classList.toggle('compact',mq.matches);if(mq.matches){setTab(document.body.dataset.tab||'tl')}else{showList(false)}req()}
+function applyMode(){document.body.classList.toggle('compact',mq.matches);applySplit();if(mq.matches){setTab(document.body.dataset.tab||'tl')}else{showList(false)}req()}
 mq.addEventListener?mq.addEventListener('change',applyMode):mq.addListener(applyMode);
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab)});
 const ro=new ResizeObserver(()=>req());ro.observe(tl);ro.observe(mapEl);
+
+/* ---------- drag handle between timeline and map ---------- */
+const panesEl=$('#panes'),splitEl=$('#split');
+let tlFrac=null;try{const v=parseFloat(localStorage.getItem('ht-split'));if(v>0&&v<1)tlFrac=v}catch(e){}
+function applySplit(){if(tlFrac==null||document.body.classList.contains('compact')){panesEl.style.removeProperty('--tlh');return}
+  const H=panesEl.clientHeight-14,top=Math.round(Math.min(Math.max(tlFrac*H,110),H-110));panesEl.style.setProperty('--tlh',top+'px')}
+function keepSplit(){try{tlFrac==null?localStorage.removeItem('ht-split'):localStorage.setItem('ht-split',String(tlFrac))}catch(e){}}
+splitEl.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();try{splitEl.setPointerCapture(e.pointerId)}catch(_){}splitEl.classList.add('drag');
+  const r=panesEl.getBoundingClientRect();
+  const mv=ev=>{tlFrac=Math.min(Math.max((ev.clientY-r.top-7)/(r.height-14),.02),.98);applySplit()};
+  const up=()=>{splitEl.classList.remove('drag');splitEl.removeEventListener('pointermove',mv);splitEl.removeEventListener('pointerup',up);splitEl.removeEventListener('pointercancel',up);keepSplit()};
+  splitEl.addEventListener('pointermove',mv);splitEl.addEventListener('pointerup',up);splitEl.addEventListener('pointercancel',up)});
+splitEl.addEventListener('dblclick',()=>{tlFrac=null;keepSplit();applySplit()});
+splitEl.addEventListener('keydown',e=>{if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();const H=panesEl.clientHeight-14;
+  const cur=tlFrac??($('#paneTL').clientHeight/H);tlFrac=Math.min(Math.max(cur+(e.key==='ArrowUp'?-30:30)/H,.02),.98);applySplit();keepSplit()});
+new ResizeObserver(()=>applySplit()).observe(panesEl);
 
 /* ---------- sheets ---------- */
 let scrim=null;
