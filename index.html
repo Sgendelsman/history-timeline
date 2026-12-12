@@ -45,6 +45,8 @@ h1{font:800 22px/1.05 Archivo,system-ui,sans-serif;letter-spacing:-.02em;margin:
 .chip.off{opacity:.45;background:transparent}
 .chip.off i{background:transparent;border:2px solid var(--c)}
 #panes{display:grid;grid-template-rows:minmax(0,var(--tlh,1.2fr)) 14px minmax(0,1fr);position:relative;border-top:1px solid var(--line)}
+#panes{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#panes input{user-select:text;-webkit-user-select:text}
 #paneTL{grid-row:1}
 #paneMap{grid-row:3}
 #split{grid-row:2;cursor:row-resize;touch-action:none;display:flex;align-items:center;justify-content:center;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -365,7 +367,7 @@ $('#jump').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;co
 
 function gestures(el,{onPan,onPinch,onTap,axisLock}){
   const pts=new Map();let st=null;
-  el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;if(e.pointerType==='mouse'&&!e.target.closest('input,textarea,select,button'))e.preventDefault();pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const r=el.getBoundingClientRect();
     if(pts.size===1)st={kind:'one',x:e.clientX,y:e.clientY,moved:false,target:e.target,r};
     else if(pts.size===2){const[a,b]=[...pts.values()];st={kind:'two',d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top,r,moved:true};onPinch&&onPinch('start',st)}
