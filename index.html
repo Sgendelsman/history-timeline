@@ -167,7 +167,10 @@ form textarea.big{min-height:170px}
 .dsec p{margin:0 0 8px;color:var(--muted)}
 .dsec .btns{display:flex;flex-wrap:wrap;gap:8px}
 .colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 12px}
-.colors label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.colors label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;flex:1}
+.colors .trow{display:flex;align-items:center;gap:6px}
+.colors .tdel{min-height:30px;width:30px;padding:0;justify-content:center;color:var(--muted);font-size:17px}
+.colors .tdel:hover{color:var(--danger)}
 .colors input{width:34px;height:26px;border:1px solid var(--line);border-radius:6px;padding:0;background:none}
 .paste{width:100%;min-height:90px;border:1px solid var(--border);border-radius:8px;padding:8px;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--bg)}
 #toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-weight:600;z-index:40;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
@@ -679,13 +682,22 @@ function openData(showCopy){
     <div class="dsec"><h3>${n} entries, saved in this browser</h3><p>${ghOk()?`Synced with GitHub: ${esc(gh.owner+'/'+gh.repo)}. Last saved or loaded: ${esc(meta.lastSync?new Date(meta.lastSync).toLocaleString():'never')}${meta.changed?' · <b style="color:var(--ink)">changes not saved yet</b>':''}.`:'Not connected to GitHub yet. Browsers can clear saved data, so connect below and save after each study session.'}</p></div>
     ${ghSection()}
     <div class="dsec"><h3>Starter set</h3><p>The 56 civilization bars and 55 key events, from your cards and outline, all marked (AI). Adding it again restores any you deleted or changed.</p><div class="btns"><button class="btn" type="button" id="dxStarter">Add starter set</button></div></div>
-    <div class="dsec"><h3>Region colours</h3><div class="colors">${data.tags.map((t,i)=>`<label><input type="color" data-i="${i}" value="${esc(t.color)}">${esc(human(t.name))}</label>`).join('')}</div></div>
+    <div class="dsec"><h3>Region tags and colours</h3><p>Tap a colour to change it, or × to delete a tag.</p><div class="colors">${data.tags.map((t,i)=>`<div class="trow"><label><input type="color" data-i="${i}" value="${esc(t.color)}">${esc(human(t.name))}</label><button class="btn tdel" type="button" data-del="${i}" aria-label="Delete the ${esc(human(t.name))} tag" title="Delete tag">×</button></div>`).join('')}</div></div>
     <div class="dsec"><h3>Clear all data</h3><p>Removes every entry so you can write your own from scratch. Region tags and colours stay. The starter set can be added back any time.</p><div class="btns"><button class="btn danger" type="button" id="dxClear">Clear all data…</button></div></div>
   </div>`,sh=>{
     wireGh(sh);
     sh.querySelector('#dxStarter').onclick=()=>{loadJSON(JSON.stringify(STARTER),'merge');closeSheet()};
     sh.querySelectorAll('.colors input').forEach(inp=>inp.oninput=()=>{data.tags[+inp.dataset.i].color=inp.value;commit()});
+    sh.querySelectorAll('.colors [data-del]').forEach(b=>b.onclick=()=>openDeleteTag(data.tags[+b.dataset.del].name));
     sh.querySelector('#dxClear').onclick=openClear;
+  })}
+function openDeleteTag(name){const used=data.items.filter(it=>it.tags.includes(name));
+  openSheet(`<div class="sh-head"><h2>Delete the ${esc(human(name))} tag?</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
+  <div class="sh-body"><p class="def">${used.length?`${used.length} ${used.length===1?'entry uses':'entries use'} this tag. They keep everything else; only the tag comes off.`:'No entries use this tag.'}</p>
+    ${used.length?`<p>Entries left with no tag move to the “Other” row on the timeline.</p>`:''}
+    <div class="acts"><button class="btn danger" type="button" id="tYes">Delete tag</button><button class="btn right" type="button" id="tNo">Cancel</button></div></div>`,sh=>{
+    sh.querySelector('#tNo').onclick=()=>openData();
+    sh.querySelector('#tYes').onclick=()=>{data.tags=data.tags.filter(t=>t.name!==name);used.forEach(it=>{it.tags=it.tags.filter(t=>t!==name)});hiddenTags.delete(name);commit();openData();toast(`Deleted the ${human(name)} tag`)};
   })}
 function openClear(){const n=data.items.length;
   openSheet(`<div class="sh-head"><h2>Clear all data?</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
