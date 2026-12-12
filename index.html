@@ -85,6 +85,7 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 .land{fill:var(--land);stroke:var(--coast);stroke-width:.8px;vector-effect:non-scaling-stroke}
 .rivers{fill:none;stroke:var(--river);stroke-width:1.1px;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .borders{fill:none;stroke:var(--border);stroke-width:.6px;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.rivers,.borders{pointer-events:none}
 .mdot{cursor:pointer}
 .mlab{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-linejoin:round;pointer-events:none}
 .mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:2}
@@ -98,8 +99,8 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 #drawbar .btn.go{background:var(--bg);color:var(--ink)}
 #drawbar .sp{margin-left:auto}
 #map.drawing{cursor:crosshair}
-.marea{fill-opacity:.2;stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round;cursor:pointer}
-.marea.sel{fill-opacity:.38;stroke-width:3px}
+.marea{fill-opacity:.1;stroke-opacity:.45;stroke-width:1px;vector-effect:non-scaling-stroke;stroke-linejoin:round;cursor:pointer}
+.marea.sel{fill-opacity:.2;stroke-opacity:.9;stroke-width:2px}
 .mdraw{fill:var(--ink);fill-opacity:.14;stroke:var(--ink);stroke-width:2px;stroke-dasharray:6 4;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #pickbar .btn{margin-left:auto;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
 #list{position:absolute;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:6}
@@ -213,9 +214,9 @@ form textarea.big{min-height:170px}
       <div id="map">
         <svg id="msvg" xmlns="http://www.w3.org/2000/svg" aria-label="World map">
           <path class="land" id="mLand"></path>
+          <g id="mAreas"></g>
           <path class="rivers" id="mRiv"></path>
           <path class="borders" id="mBord"></path>
-          <g id="mAreas"></g>
           <path class="mdraw" id="mDraw"></path>
           <g id="mDots"></g>
           <g id="mLabs"></g>
