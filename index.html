@@ -94,6 +94,15 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 .mapbtns .btn{width:40px;height:40px;justify-content:center;padding:0;font-size:20px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 #qaBox{position:absolute;z-index:3;display:flex;gap:6px;transform:translate(-50%,calc(-100% - 14px));filter:drop-shadow(0 4px 10px rgba(0,0,0,.25))}
 #qaBox .btn{box-shadow:none}
+#pkMenu{position:absolute;z-index:4;min-width:220px;max-width:min(340px,calc(100% - 16px));max-height:min(320px,calc(100% - 16px));overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);padding:4px}
+#pkMenu .pkh{font-size:12px;color:var(--muted);padding:6px 10px 4px}
+#pkMenu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:8px 10px;font:inherit;font-size:14px;color:inherit;cursor:pointer;min-height:40px}
+#pkMenu button:hover,#pkMenu button:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);outline:none}
+#pkMenu i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+#pkMenu i.sq{border-radius:3px;opacity:.75}
+#pkMenu b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#pkMenu small{margin-left:auto;padding-left:8px;color:var(--muted);font-size:12px;white-space:nowrap}
+#pkMenu .pkadd{color:var(--muted);border-top:1px solid var(--border);border-radius:0 0 7px 7px;margin-top:2px}
 .qamark{fill:none;stroke:var(--ink);stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px;pointer-events:none}
 #pickbar{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-weight:600;box-shadow:var(--shadow)}
 #drawbar{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px 8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;box-shadow:var(--shadow)}
@@ -231,7 +240,7 @@ form textarea.big{min-height:170px}
           <button class="btn" type="button" id="mOut" aria-label="Zoom out">−</button>
           <button class="btn" type="button" id="mFit" aria-label="Show whole map" style="font-size:15px">⤢</button>
         </div>
-        <div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
+        <div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
         <div id="drawbar" hidden><span>Drag to draw the area. Each stroke adds a shape.</span><span class="sp"></span><button class="btn sm" type="button" id="drUndo">Undo</button><button class="btn sm" type="button" id="drClear">Clear</button><button class="btn sm" type="button" id="drCancel">Cancel</button><button class="btn sm go" type="button" id="drDone">Done</button></div>
         <div id="pickbar" hidden>Tap the map where it happened <button class="btn sm" type="button" id="pickCancel">Cancel</button></div>
       </div>
@@ -418,7 +427,7 @@ function renderMap(){
   const w=mW(),h=mH(),k=mv.k;msvg.setAttribute('viewBox',`${(mv.cx-w*k/2).toFixed(2)} ${(mv.cy-h*k/2).toFixed(2)} ${(w*k).toFixed(2)} ${(h*k).toFixed(2)}`);
   const vis=mapVisible();const total=data.items.filter(onMap).length;
   $('#mapCount').textContent=`${vis.length} of ${total} places`;
-  vis.sort((a,b)=>((b.end!=null)-(a.end!=null))||((a.id===sel)-(b.id===sel)));
+  vis.sort((a,b)=>((a.id===sel)-(b.id===sel))||((b.end!=null)-(a.end!=null)));
   let areas='';
   for(const it of vis)if(it.area){const col=esc(tagColor(primary(it)));areas+=`<path class="marea${it.id===sel?' sel':''}" data-id="${esc(it.id)}" fill="${col}" stroke="${col}" d="${areaD(it.area.map(r=>r.map(p=>toXY(p[0],p[1]))))}"><title>${esc(it.title)}</title></path>`}
   $('#mAreas').innerHTML=areas;
@@ -451,9 +460,30 @@ function fitMapTo(pts){if(!pts.length)return;const xs=pts.map(p=>p[0]),ys=pts.ma
   mv.cx=(x0+x1)/2;mv.cy=(y0+y1)/2;mv.k=Math.max((x1-x0)/mW(),(y1-y0)/mH(),.15)*1.4;clampMap()}
 $('#qaAdd').onclick=()=>{const p=qa;qa=null;renderMap();openEditor(null,p)};
 $('#qaX').onclick=()=>{qa=null;renderMap()};
-['#qaBox','.mapbtns','#pickbar','#drawbar'].forEach(s=>$(s).addEventListener('pointerdown',e=>e.stopPropagation()));
+['#qaBox','#pkMenu','.mapbtns','#pickbar','#drawbar'].forEach(s=>$(s).addEventListener('pointerdown',e=>e.stopPropagation()));
 function mZoom(px,py,f){const w=mW(),h=mH(),k=mv.k,mx=mv.cx+(px-w/2)*k,my=mv.cy+(py-h/2)*k;mv.k=k*f;clampMap();mv.cx=mx-(px-w/2)*mv.k;mv.cy=my-(py-h/2)*mv.k;clampMap();renderMap()}
 let mStart=null;
+/* everything under a tap: dots within reach, then areas containing the spot, smallest first */
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function ringSize(r){let a=0;for(let i=0,j=r.length-1;i<r.length;j=i++)a+=r[j][0]*r[i][1]-r[i][0]*r[j][1];return Math.abs(a/2)}
+function hitsAt(x,y){const k=mv.k,out=[];
+  for(const it of mapVisible()){
+    if(it.lat!=null){const[dx,dy]=toXY(it.lat,it.lon),span=it.end!=null&&it.end!==it.start,reach=Math.max(span?11:9,14)*k,d=Math.hypot(dx-x,dy-y);if(d<=reach){out.push({it,dot:true,d});continue}}
+    if(it.area&&it.area.length){const rs=it.area.map(r=>r.map(p=>toXY(p[0],p[1])));let inside=0;for(const r of rs)if(r.length>2&&inRing(x,y,r))inside^=1;
+      if(inside)out.push({it,dot:false,size:rs.reduce((a,r)=>a+ringSize(r),0)})}}
+  return out.sort((a,b)=>(b.dot-a.dot)||(a.dot?a.d-b.d:a.size-b.size))}
+let pkHere=null;
+function openPk(hits,px,py,here){pkHere=here;const m=$('#pkMenu');
+  m.innerHTML=`<div class="pkh">${hits.length} things here</div>`+hits.map(h=>{const col=esc(tagColor(primary(h.it)));return `<button type="button" role="menuitem" data-pk="${esc(h.it.id)}" style="--c:${col}"><i class="${h.dot?'':'sq'}"></i><b>${esc(h.it.title||'Untitled')}</b><small>${esc(fmtRange(h.it))}</small></button>`}).join('')+`<button type="button" class="pkadd" data-pkadd>+ Add entry here</button>`;
+  m.hidden=false;const w=mW(),h=mH(),mw=m.offsetWidth,mh=m.offsetHeight;
+  m.style.left=Math.max(8,Math.min(px+10,w-mw-8))+'px';m.style.top=Math.max(8,Math.min(py+10,h-mh-8))+'px';
+  const b=m.querySelector('button');if(b)b.focus({preventScroll:true})}
+function closePk(){const m=$('#pkMenu');if(!m.hidden){m.hidden=true;m.innerHTML=''}}
+$('#pkMenu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-pkadd')){const p=pkHere;closePk();openEditor(null,p);return}
+  closePk();openDetail(b.dataset.pk)});
+$('#pkMenu').addEventListener('keydown',e=>{const bs=[...$('#pkMenu').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'){e.preventDefault();(bs[i+1]||bs[0]).focus()}else if(e.key==='ArrowUp'){e.preventDefault();(bs[i-1]||bs[bs.length-1]).focus()}else if(e.key==='Escape'){e.stopPropagation();closePk()}});
 gestures(mapEl,{
   onPan:(ph,dx,dy,st)=>{
     if(drawMode){if(!st||!st.r)return;const w=mW(),h=mH(),X=mv.cx+(st.x+dx-st.r.left-w/2)*mv.k,Y=mv.cy+(st.y+dy-st.r.top-h/2)*mv.k;
@@ -462,13 +492,15 @@ gestures(mapEl,{
       else if(ph==='end'){const c=drawMode.cur;drawMode.cur=null;if(c&&c.length>=3)drawMode.rings.push(c)}
       renderMap();return}
     if(ph==='end')return;
-    if(ph==='start'){mStart={...mv};mapEl.style.cursor='grabbing';return}mv.cx=mStart.cx-dx*mv.k;mv.cy=mStart.cy-dy*mv.k;clampMap();renderMap()},
+    if(ph==='start'){closePk();mStart={...mv};mapEl.style.cursor='grabbing';return}mv.cx=mStart.cx-dx*mv.k;mv.cy=mStart.cy-dy*mv.k;clampMap();renderMap()},
   onPinch:(ph,st,f,mx,my)=>{if(ph==='start'){st.v={...mv};return}const v=st.v,w=mW(),h=mH(),ax=v.cx+(st.mx-w/2)*v.k,ay=v.cy+(st.my-h/2)*v.k;mv.k=v.k*f;clampMap();mv.cx=ax-(mx-w/2)*mv.k;mv.cy=ay-(my-h/2)*mv.k;clampMap();renderMap()},
   onTap:(t,px,py)=>{mapEl.style.cursor='';if(drawMode)return;if(pick){const w=mW(),h=mH(),x=mv.cx+(px-w/2)*mv.k,y=mv.cy+(py-h/2)*mv.k;finishPick(+(90-y/10).toFixed(3),+(x/10-180).toFixed(3));return}
-    const d=t.closest&&t.closest('[data-id]');if(d){qa=null;openDetail(d.dataset.id);return}
-    const w=mW(),h=mH(),x=mv.cx+(px-w/2)*mv.k,y=mv.cy+(py-h/2)*mv.k;qa={lat:+(90-y/10).toFixed(3),lon:+(x/10-180).toFixed(3)};renderMap()}});
+    const w=mW(),h=mH(),x=mv.cx+(px-w/2)*mv.k,y=mv.cy+(py-h/2)*mv.k,here={lat:+(90-y/10).toFixed(3),lon:+(x/10-180).toFixed(3)};
+    const hits=hitsAt(x,y);if(!hits.length){closePk();qa=here;renderMap();return}
+    if(hits.length===1){closePk();qa=null;openDetail(hits[0].it.id);return}
+    qa=null;renderMap();openPk(hits,px,py,here)}});
 mapEl.addEventListener('pointerup',()=>{mapEl.style.cursor=''});
-mapEl.addEventListener('wheel',e=>{e.preventDefault();const r=mapEl.getBoundingClientRect();mZoom(e.clientX-r.left,e.clientY-r.top,Math.exp(e.deltaY*.0025*(e.ctrlKey?3:1)))},{passive:false});
+mapEl.addEventListener('wheel',e=>{e.preventDefault();closePk();const r=mapEl.getBoundingClientRect();mZoom(e.clientX-r.left,e.clientY-r.top,Math.exp(e.deltaY*.0025*(e.ctrlKey?3:1)))},{passive:false});
 $('#mIn').onclick=()=>mZoom(mW()/2,mH()/2,.6);
 $('#mOut').onclick=()=>mZoom(mW()/2,mH()/2,1/.6);
 $('#mFit').onclick=()=>{mapFit();renderMap()};
@@ -519,7 +551,7 @@ function openSheet(html,onReady,opts={}){closeSheet();scrim=document.createEleme
   if(opts.scrollTop!=null){scrim.firstElementChild.scrollTop=opts.scrollTop;return}
   const f=scrim.querySelector('h2,[autofocus]');if(f){f.tabIndex=-1;f.focus({preventScroll:true})}}
 function closeSheet(){if(scrim){scrim.remove();scrim=null}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(scrim)closeSheet();else if(pick)cancelPick();else if(drawMode){endDraw();renderEditor()}else if(qa){qa=null;renderMap()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#pkMenu').hidden)closePk();else if(scrim)closeSheet();else if(pick)cancelPick();else if(drawMode){endDraw();renderEditor()}else if(qa){qa=null;renderMap()}}});
 function sigHTML(s){if(!s)return'';return String(s).replace(/<br\s*\/?>/gi,'\n').split('\n').map(l=>{const m=/^(\s*)([*\-•])\s+(.*)$/.exec(l);if(/^\s*##\s+/.test(l))return`<h4>${esc(l.replace(/^\s*##\s+/,''))}</h4>`;
   if(m){const lv=Math.min(3,1+Math.floor(m[1].replace(/\t/g,'  ').length/2));return`<div class="b l${lv}">${esc(m[3])}</div>`}return l.trim()?`<p>${esc(l)}</p>`:''}).join('')}
 const safeImg=s=>typeof s==='string'&&(/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s)||/^https:\/\//i.test(s));
