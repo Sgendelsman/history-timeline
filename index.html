@@ -59,6 +59,16 @@ body.compact #paneTL,body.compact #paneMap{grid-row:1}
 .bar-tools{display:flex;align-items:center;gap:8px;padding-top:6px;padding-bottom:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);font-size:14px}
 .bar-tools .readout{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar-tools .hint{color:var(--muted);margin-left:auto;font-size:13px}
+.whenlab{font-weight:600}
+#mapWhen,#winInputs select{font:inherit;font-size:14px;padding:4px 6px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--ink)}
+#winInputs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+#winInputs input{width:5.2em;font:inherit;font-size:16px;padding:3px 6px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--ink)}
+#winBand{position:absolute;top:0;height:100%;background:color-mix(in srgb,var(--accent) 12%,transparent);border-left:2px solid var(--accent);border-right:2px solid var(--accent);pointer-events:none;z-index:2}
+#winAx{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 22%,transparent);cursor:grab;touch-action:none;z-index:5}
+#winAx b{position:absolute;top:0;bottom:0;width:14px;cursor:ew-resize;touch-action:none}
+#winAx b::after{content:'';position:absolute;top:5px;bottom:5px;left:5px;width:4px;border-radius:2px;background:var(--accent)}
+#winAx b.l{left:-7px}#winAx b.r{right:-7px}
+#winAx span{position:absolute;top:6px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap;pointer-events:none;background:var(--bg);padding:0 4px;border-radius:4px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:4px 10px;font-weight:600;font-size:14px;min-height:32px}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
@@ -89,7 +99,9 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 .rivers.minor{stroke-width:.7px;stroke-opacity:.85}
 .borders{fill:none;stroke:var(--border);stroke-width:.6px;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
 .rivers,.borders{pointer-events:none}
-#mRelief{mix-blend-mode:multiply;opacity:.85;pointer-events:none}
+#mRelief{mix-blend-mode:multiply;opacity:.85;pointer-events:none;transition:opacity .3s}
+#map.tiled #mRelief{opacity:0}
+#tileCredit{position:absolute;left:8px;bottom:6px;font-size:11px;color:var(--muted);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:1px 6px;border-radius:4px;pointer-events:none}
 :root[data-theme=dark] #mRelief{opacity:.45}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) #mRelief{opacity:.45}}
 #mMtn text{font-style:italic;fill:#7a5c3a;paint-order:stroke;stroke:var(--land);stroke-opacity:.8;pointer-events:none;letter-spacing:.04em}
@@ -227,12 +239,17 @@ form textarea.big{min-height:170px}
     <div id="split" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the timeline and map" title="Drag to resize · double-click to reset" tabindex="0"><span></span></div>
     <section class="pane" id="paneMap" aria-label="Map">
       <div class="bar-tools gut">
-        <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="matchTL" checked> Only what the timeline shows</label>
+        <label class="whenlab" for="mapWhen">Map shows</label>
+        <select id="mapWhen" aria-label="Which years the map shows"><option value="all">All years</option><option value="view" selected>What the timeline shows</option><option value="win">Chosen years</option></select>
+        <span id="winInputs" hidden><label>From <input type="number" id="winA" min="1" step="1" inputmode="numeric" aria-label="From year"></label><select id="winAE" aria-label="From era"><option>BCE</option><option>CE</option></select>
+          <label>to <input type="number" id="winB" min="1" step="1" inputmode="numeric" aria-label="To year"></label><select id="winBE" aria-label="To era"><option>BCE</option><option>CE</option></select>
+          <button type="button" class="btn sm" id="winShow" title="Move the timeline to the chosen years">Show on timeline</button></span>
         <span class="readout" id="mapCount"></span>
       </div>
       <div id="map">
         <svg id="msvg" xmlns="http://www.w3.org/2000/svg" aria-label="World map">
           <path class="land" id="mLand"></path>
+          <defs><clipPath id="landClip"><use href="#mLand"></use></clipPath><filter id="lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="2.2" intercept="-0.24"/><feFuncG type="linear" slope="2.2" intercept="-0.24"/><feFuncB type="linear" slope="2.2" intercept="-0.24"/></feComponentTransfer></filter></defs>
           <image id="mRelief" href="relief.jpg" x="0" y="0" width="3600" height="1800" preserveAspectRatio="none"></image>
           <g id="mAreas"></g>
           <path class="rivers" id="mRiv"></path><path class="rivers minor" id="mRiv2"></path>
@@ -246,7 +263,7 @@ form textarea.big{min-height:170px}
           <button class="btn" type="button" id="mOut" aria-label="Zoom out">−</button>
           <button class="btn" type="button" id="mFit" aria-label="Show whole map" style="font-size:15px">⤢</button>
         </div>
-        <div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
+        <div id="tileCredit" hidden>Relief: NASA GIBS, ASTER GDEM</div><div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
         <div id="drawbar" hidden><span>Drag to draw the area. Each stroke adds a shape.</span><span class="sp"></span><button class="btn sm" type="button" id="drUndo">Undo</button><button class="btn sm" type="button" id="drClear">Clear</button><button class="btn sm" type="button" id="drCancel">Cancel</button><button class="btn sm go" type="button" id="drDone">Done</button></div>
         <div id="pickbar" hidden>Tap the map where it happened <button class="btn sm" type="button" id="pickCancel">Cancel</button></div>
       </div>
@@ -323,6 +340,7 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-tag]');
 
 /* ---------- timeline ---------- */
 const tl=$('#tl'),tlc=$('#tlc'),axis=$('#axis');
+let win={a:500,b:550,set:false};try{const v=JSON.parse(localStorage.getItem('ht-mapwin')||'null');if(v){win={a:+v.a,b:+v.b,set:true};if(['all','view','win'].includes(v.mode))document.getElementById('mapWhen').value=v.mode}}catch(e){}
 const mctx=document.createElement('canvas').getContext('2d');
 const wcache=new Map();
 function textW(s){let w=wcache.get(s);if(w==null){mctx.font='600 12.5px "Source Sans 3",system-ui,sans-serif';w=mctx.measureText(s).width;wcache.set(s,w)}return w}
@@ -340,7 +358,11 @@ function renderTL(){
   const w=W(),ylo=Ti(view.u0),yhi=Ti(view.u1);
   $('#tlRange').textContent=fmtYear(ylo)+' – '+fmtYear(yhi);
   const tk=ticks(w);
-  axis.innerHTML=tk.map(t=>`<span style="left:${t.x.toFixed(1)}px">${esc(fmtYear(t.y,true))}</span>`).join('');
+  let winHtml='',winBand='';
+  if($('#mapWhen').value==='win'){const xa=X(win.a),xb=Math.max(X(win.b),xa+3),lab=fmtRange({start:win.a,end:win.b});
+    if(xb>-20&&xa<w+20){winHtml=`<div id="winAx" style="left:${xa.toFixed(1)}px;width:${(xb-xa).toFixed(1)}px" title="Drag to move · drag the edges to resize"><b class="l"></b><span>${esc(lab)}</span><b class="r"></b></div>`;
+      winBand=`<div id="winBand" style="left:${xa.toFixed(1)}px;width:${(xb-xa).toFixed(1)}px"></div>`}}
+  axis.innerHTML=tk.map(t=>`<span style="left:${t.x.toFixed(1)}px">${esc(fmtYear(t.y,true))}</span>`).join('')+winHtml;
   const groups=new Map();data.tags.forEach(t=>groups.set(t.name,[]));groups.set('',[]);
   let dated=0;
   for(const it of data.items){if(it.start==null)continue;dated++;const g=primary(it);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(it)}
@@ -375,7 +397,7 @@ function renderTL(){
   }
   const grid=tk.map(t=>`<div class="gl" style="left:${t.x.toFixed(1)}px"></div>`).join('');
   tlc.style.height=Math.max(top,tl.clientHeight-30)+'px';
-  tlc.innerHTML=grid+bands+html;
+  tlc.innerHTML=grid+bands+html+winBand;
 }
 let raf=0;function req(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;renderTL();renderMap()})}
 function zoomAt(px,f){const s=view.u1-view.u0,u=view.u0+px/W()*s;let ns=s*f;view.u0=u-px/W()*ns;view.u1=view.u0+ns;clampView();req()}
@@ -427,8 +449,9 @@ function clampMap(){const w=mW(),h=mH(),maxK=Math.max(3600/w,1500/h);mv.k=Math.m
   const hw=w*mv.k/2,hh=h*mv.k/2;
   mv.cx=hw*2>=3600?1800:Math.min(Math.max(mv.cx,hw),3600-hw);
   mv.cy=hh*2>=1500?820:Math.min(Math.max(mv.cy,70+hh),1570-hh)}
-function mapVisible(){const ylo=Ti(view.u0),yhi=Ti(view.u1),match=$('#matchTL').checked;
-  return data.items.filter(it=>onMap(it)&&isShown(it)&&(!match||it.start==null||(it.start<=yhi&&(it.end??it.start)>=ylo)))}
+function mapRange(){const m=$('#mapWhen').value;if(m==='view')return[Ti(view.u0),Ti(view.u1)];if(m==='win')return[win.a,win.b];return null}
+function mapVisible(){const r=mapRange();
+  return data.items.filter(it=>onMap(it)&&isShown(it)&&(!r||it.id===sel||it.start==null||(it.start<=r[1]&&(it.end??it.start)>=r[0])))}
 function renderMap(){
   const w=mW(),h=mH(),k=mv.k;msvg.setAttribute('viewBox',`${(mv.cx-w*k/2).toFixed(2)} ${(mv.cy-h*k/2).toFixed(2)} ${(w*k).toFixed(2)} ${(h*k).toFixed(2)}`);
   const vis=mapVisible();const total=data.items.filter(onMap).length;
@@ -453,9 +476,25 @@ function renderMap(){
   const vx0=mv.cx-w*k/2,vy0=mv.cy-h*k/2,vx1=vx0+w*k,vy1=vy0+h*k,maxRank=k>2?1:k>1.2?2:k>.7?4:k>.4?6:10;let mt='';
   for(const[x,y,nm,rk,sz]of(MAP.mtn||[])){if(rk>maxRank||x<vx0||x>vx1||y<vy0||y>vy1||sz/k<40)continue;
     mt+=`<text x="${x}" y="${y}" text-anchor="middle" font-size="${(11*k).toFixed(2)}" stroke-width="${(3*k).toFixed(2)}">${esc(nm)}</text>`}
-  $('#mMtn').innerHTML=mt;$('#mRiv2').style.display=k<1.3?'':'none';
+  $('#mMtn').innerHTML=mt;updateTiles(vx0,vy0,vx1,vy1,k);$('#mRiv2').style.display=k<1.3?'':'none';
 }
 let qa=null,drawMode=null;
+/* detailed relief tiles (NASA GIBS, ASTER GDEM greyscale shaded relief, EPSG:4326, 512px tiles of 288/2^z degrees) when zoomed in */
+const TILE_URL=(z,r,c)=>`https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/ASTER_GDEM_Greyscale_Shaded_Relief/default/default/31.25m/${z}/${r}/${c}.jpg`;
+let tileKey='';
+/* the tile layer is rebuilt whole whenever the tile set changes: images added to an already-painted group didn't paint in Chrome */
+function updateTiles(vx0,vy0,vx1,vy1,k){const pxPerDeg=10/k;let key='',list=[];
+  if(pxPerDeg>24){let z=Math.min(12,Math.max(2,Math.ceil(Math.log2(pxPerDeg*288/512)-.15)));let d,c0,c1,r0,r1;
+    for(;z>=2;z--){d=288/Math.pow(2,z);c0=Math.max(0,Math.floor((vx0/10)/d));c1=Math.min(Math.ceil(360/d)-1,Math.floor((vx1/10)/d));r0=Math.max(0,Math.floor((vy0/10)/d));r1=Math.min(Math.ceil(180/d)-1,Math.floor((vy1/10)/d));if((c1-c0+1)*(r1-r0+1)<=48)break}
+    key=z+':'+c0+'-'+c1+':'+r0+'-'+r1;
+    if(key!==tileKey)for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)list.push([TILE_URL(z,r,c),c*d*10,r*d*10,d*10+.02])}
+  if(key!==tileKey){tileKey=key;const want=key;
+    Promise.all(list.map(([u])=>new Promise(res=>{const i=new Image();i.onload=i.onerror=()=>res();i.src=u}))).then(()=>{if(tileKey!==want)return;buildTiles(list)})}
+  mapEl.classList.toggle('tiled',!!key);$('#tileCredit').hidden=!key}
+function buildTiles(list){{const NS='http://www.w3.org/2000/svg',g=document.createElementNS(NS,'g'),gi=document.createElementNS(NS,'g');
+    g.id='mTiles';g.setAttribute('clip-path','url(#landClip)');g.style.mixBlendMode='multiply';g.style.pointerEvents='none';gi.id='mTilesIn';gi.setAttribute('filter','url(#lift)');
+    for(const[u,x,y,sz]of list){const im=document.createElementNS(NS,'image');im.setAttribute('href',u);im.setAttribute('x',x.toFixed(3));im.setAttribute('y',y.toFixed(3));im.setAttribute('width',sz.toFixed(3));im.setAttribute('height',sz.toFixed(3));im.setAttribute('preserveAspectRatio','none');gi.appendChild(im)}
+    g.appendChild(gi);const old=document.getElementById('mTiles');if(old)old.replaceWith(g);else msvg.insertBefore(g,document.getElementById('mAreas'))}}
 const onMap=it=>(it.lat!=null&&it.lon!=null)||!!(it.area&&it.area.length);
 const areaD=rings=>rings.filter(r=>r.length>2).map(r=>'M'+r.map(p=>(+p[0]).toFixed(1)+' '+(+p[1]).toFixed(1)).join('L')+'Z').join('');
 function startDraw(){drawMode={rings:(draft.area||[]).map(r=>r.map(p=>toXY(p[0],p[1]))),cur:null};qa=null;closeSheet();if(mq.matches)setTab('map');
@@ -514,7 +553,22 @@ mapEl.addEventListener('wheel',e=>{e.preventDefault();closePk();const r=mapEl.ge
 $('#mIn').onclick=()=>mZoom(mW()/2,mH()/2,.6);
 $('#mOut').onclick=()=>mZoom(mW()/2,mH()/2,1/.6);
 $('#mFit').onclick=()=>{mapFit();renderMap()};
-$('#matchTL').onchange=renderMap;
+$('#mapWhen').onchange=()=>{if($('#mapWhen').value==='win'&&!win.set){const a=Ti(view.u0),b=Ti(view.u1),m=(a+b)/2,h=Math.max(1,Math.round((b-a)*.04));win.a=Math.round(m-h);win.b=Math.round(m+h);win.set=true}saveWin();syncWinInputs();req()};
+function syncWinInputs(){const on=$('#mapWhen').value==='win';$('#winInputs').hidden=!on;if(!on)return;
+  const put=(y,i,e)=>{const n=Math.round(y);$(i).value=n<0?-n:Math.max(1,n);$(e).value=n<0?'BCE':'CE'};put(win.a,'#winA','#winAE');put(win.b,'#winB','#winBE')}
+function readWin(){const g=(i,e)=>{const v=Math.max(1,Math.round(+$(i).value||1));return $(e).value==='BCE'?-v:v};let a=g('#winA','#winAE'),b=g('#winB','#winBE');if(b<a)[a,b]=[b,a];win.a=a;win.b=b;win.set=true;saveWin();req()}
+['#winA','#winAE','#winB','#winBE'].forEach(s=>$(s).addEventListener('change',()=>{readWin();syncWinInputs()}));
+$('#winShow').onclick=()=>{const s=view.u1-view.u0,m=(T(win.a)+T(win.b))/2,need=Math.max(s,(T(win.b)-T(win.a))*1.4);view.u0=m-need/2;view.u1=m+need/2;clampView();req()};
+axis.addEventListener('pointerdown',e=>{const box=e.target.closest('#winAx');if(!box)return;e.stopPropagation();e.preventDefault();
+  const kind=e.target.closest('b')?(e.target.closest('b').classList.contains('l')?'l':'r'):'m',x0=e.clientX,a0=win.a,b0=win.b,yAt=x=>Ti(view.u0+x/W()*(view.u1-view.u0)),r=tl.getBoundingClientRect();
+  box.style.cursor='grabbing';
+  const mv_=ev=>{const ya=yAt(ev.clientX-r.left),dy=yAt(ev.clientX-r.left)-yAt(x0-r.left);
+    if(kind==='l')win.a=Math.min(Math.round(ya),win.b);else if(kind==='r')win.b=Math.max(Math.round(ya),win.a);else{const d=Math.round(dy);win.a=a0+d;win.b=b0+d}
+    syncWinInputs();req()};
+  const up=()=>{window.removeEventListener('pointermove',mv_);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);saveWin()};
+  window.addEventListener('pointermove',mv_);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)});
+function saveWin(){try{localStorage.setItem('ht-mapwin',JSON.stringify({mode:$('#mapWhen').value,a:win.a,b:win.b}))}catch(e){}}
+syncWinInputs();
 
 /* ---------- list ---------- */
 function renderList(){
@@ -594,7 +648,7 @@ function focusTL(it){if(mq.matches)setTab('tl');const a=it.start,b=it.end??it.st
   clampView();renderTL();renderMap();const el=tlc.querySelector(`[data-id="${CSS.escape(it.id)}"]`);if(el)el.scrollIntoView({block:'center',inline:'nearest'})}
 function focusMap(it){if(mq.matches)setTab('map');
   if(it.area&&it.area.length)fitMapTo(it.area.flat().map(p=>toXY(p[0],p[1])));else{mv.cx=toXY(it.lat,it.lon)[0];mv.cy=toXY(it.lat,it.lon)[1];mv.k=Math.min(mv.k,.7);clampMap()}
-  if($('#matchTL').checked&&it.start!=null){const ylo=Ti(view.u0),yhi=Ti(view.u1);if(!(it.start<=yhi&&(it.end??it.start)>=ylo))focusTLquiet(it)}renderMap()}
+  if($('#mapWhen').value==='view'&&it.start!=null){const ylo=Ti(view.u0),yhi=Ti(view.u1);if(!(it.start<=yhi&&(it.end??it.start)>=ylo))focusTLquiet(it)}renderMap()}
 function focusTLquiet(it){const a=it.start,b=it.end??it.start,s=view.u1-view.u0,m=(T(a)+T(b))/2;view.u0=m-s/2;view.u1=m+s/2;clampView();renderTL()}
 
 /* ---------- editor ---------- */
