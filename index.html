@@ -97,6 +97,9 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 .land{fill:var(--land);stroke:var(--coast);stroke-width:.8px;vector-effect:non-scaling-stroke}
 .rivers{fill:none;stroke:var(--river);stroke-width:1.1px;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .rivers.minor{stroke-width:.7px;stroke-opacity:.85}
+#mHyd path{fill:none;stroke:var(--river);vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#mHyd .w2{stroke-width:1.7px}#mHyd .w1{stroke-width:1.15px}#mHyd .w0{stroke-width:.7px;stroke-opacity:.85}
+#map.hydro #mRiv,#map.hydro #mRiv2{display:none}
 .borders{fill:none;stroke:var(--border);stroke-width:.6px;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
 .rivers,.borders{pointer-events:none}
 #mRelief{mix-blend-mode:multiply;opacity:.85;pointer-events:none;transition:opacity .3s}
@@ -252,7 +255,7 @@ form textarea.big{min-height:170px}
           <defs><clipPath id="landClip"><use href="#mLand"></use></clipPath><filter id="lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="2.2" intercept="-0.24"/><feFuncG type="linear" slope="2.2" intercept="-0.24"/><feFuncB type="linear" slope="2.2" intercept="-0.24"/></feComponentTransfer></filter></defs>
           <image id="mRelief" href="relief.jpg" x="0" y="0" width="3600" height="1800" preserveAspectRatio="none"></image>
           <g id="mAreas"></g>
-          <path class="rivers" id="mRiv"></path><path class="rivers minor" id="mRiv2"></path>
+          <path class="rivers" id="mRiv"></path><path class="rivers minor" id="mRiv2"></path><g id="mHyd"></g>
           <g id="mMtn"></g>
           <path class="mdraw" id="mDraw"></path>
           <g id="mDots"></g>
@@ -263,7 +266,7 @@ form textarea.big{min-height:170px}
           <button class="btn" type="button" id="mOut" aria-label="Zoom out">−</button>
           <button class="btn" type="button" id="mFit" aria-label="Show whole map" style="font-size:15px">⤢</button>
         </div>
-        <div id="tileCredit" hidden>Relief: NASA GIBS, ASTER GDEM</div><div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
+        <div id="tileCredit" hidden></div><div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
         <div id="drawbar" hidden><span>Drag to draw the area. Each stroke adds a shape.</span><span class="sp"></span><button class="btn sm" type="button" id="drUndo">Undo</button><button class="btn sm" type="button" id="drClear">Clear</button><button class="btn sm" type="button" id="drCancel">Cancel</button><button class="btn sm go" type="button" id="drDone">Done</button></div>
         <div id="pickbar" hidden>Tap the map where it happened <button class="btn sm" type="button" id="pickCancel">Cancel</button></div>
       </div>
@@ -490,7 +493,16 @@ function updateTiles(vx0,vy0,vx1,vy1,k){const pxPerDeg=10/k;let key='',list=[];
     if(key!==tileKey)for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)list.push([TILE_URL(z,r,c),c*d*10,r*d*10,d*10+.02])}
   if(key!==tileKey){tileKey=key;const want=key;
     Promise.all(list.map(([u])=>new Promise(res=>{const i=new Image();i.onload=i.onerror=()=>res();i.src=u}))).then(()=>{if(tileKey!==want)return;buildTiles(list)})}
-  mapEl.classList.toggle('tiled',!!key);$('#tileCredit').hidden=!key}
+  mapEl.classList.toggle('tiled',!!key);updateHydro(vx0,vy0,vx1,vy1,k);const cr=[key?'Relief: NASA GIBS, ASTER GDEM':'',mapEl.classList.contains('hydro')?'Rivers: HydroRIVERS (Lehner & Grill 2013)':''].filter(Boolean).join(' · ');$('#tileCredit').textContent=cr;$('#tileCredit').hidden=!cr}
+/* detailed rivers (HydroRIVERS): tier b = upland >= 10,000 km2 in 30-degree cells, tier c = 1,000-10,000 km2 in 10-degree cells */
+const hyd=new Map();let hydKey='';
+function hydCells(tier,vx0,vy0,vx1,vy1){const sz=tier==='b'?300:100,out=[];for(let cy=Math.max(0,Math.floor(vy0/sz));cy<=Math.min(Math.floor(1799/sz),Math.floor(vy1/sz));cy++)for(let cx=Math.max(0,Math.floor(vx0/sz));cx<=Math.min(Math.floor(3599/sz),Math.floor(vx1/sz));cx++)out.push(tier+'/'+cx+'_'+cy);return out}
+function updateHydro(vx0,vy0,vx1,vy1,k){let cells=[];if(k<1.3)cells=hydCells('b',vx0,vy0,vx1,vy1);if(k<.35)cells=cells.concat(hydCells('c',vx0,vy0,vx1,vy1));
+  for(const c of cells)if(!hyd.has(c)){hyd.set(c,null);fetch('rivers/'+c+'.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(j=>{hyd.set(c,j);hydKey='';req()})}
+  const ready=cells.filter(c=>hyd.get(c)),anyOk=ready.some(c=>Object.keys(hyd.get(c)).length),key=ready.join(',');
+  mapEl.classList.toggle('hydro',!!cells.length&&anyOk);if(key===hydKey)return;hydKey=key;
+  const parts={w2:'',w1:'',w0:''};for(const c of ready){const j=hyd.get(c);for(const w in parts)if(j[w])parts[w]+=j[w]}
+  $('#mHyd').innerHTML=Object.entries(parts).filter(([,d])=>d).map(([w,d])=>`<path class="${w}" d="${d}"></path>`).join('')}
 function buildTiles(list){{const NS='http://www.w3.org/2000/svg',g=document.createElementNS(NS,'g'),gi=document.createElementNS(NS,'g');
     g.id='mTiles';g.setAttribute('clip-path','url(#landClip)');g.style.mixBlendMode='multiply';g.style.pointerEvents='none';gi.id='mTilesIn';gi.setAttribute('filter','url(#lift)');
     for(const[u,x,y,sz]of list){const im=document.createElementNS(NS,'image');im.setAttribute('href',u);im.setAttribute('x',x.toFixed(3));im.setAttribute('y',y.toFixed(3));im.setAttribute('width',sz.toFixed(3));im.setAttribute('height',sz.toFixed(3));im.setAttribute('preserveAspectRatio','none');gi.appendChild(im)}
