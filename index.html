@@ -127,6 +127,7 @@ select.sm{border:1px solid var(--line);border-radius:8px;background:var(--bg);pa
 #pkMenu small{margin-left:auto;padding-left:8px;color:var(--muted);font-size:12px;white-space:nowrap}
 #pkMenu .pkadd{color:var(--muted);border-top:1px solid var(--border);border-radius:0 0 7px 7px;margin-top:2px}
 .qamark{fill:none;stroke:var(--ink);stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px;pointer-events:none}
+#linkbar{position:absolute;left:12px;right:12px;top:12px;margin:0 auto;width:fit-content;max-width:640px;z-index:3;background:var(--bg);color:var(--ink);border:2px solid var(--accent);border-radius:10px;padding:8px 8px 8px 12px;display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.3;box-shadow:var(--shadow)}#linkbar[hidden],#linkCard[hidden]{display:none}#linkbar .btn{flex:none}
 #pickbar{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-weight:600;box-shadow:var(--shadow)}
 #drawbar{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px 8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;box-shadow:var(--shadow)}
 #drawbar .btn{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
@@ -271,6 +272,7 @@ form textarea.big{min-height:170px}
         </div>
         <div id="tileCredit" hidden></div><div id="zoomInfo" aria-hidden="true"><span id="zBar"></span><span id="zTxt"></span></div><div id="pkMenu" hidden role="menu" aria-label="Things at this spot"></div><div id="qaBox" hidden><button class="btn sm primary" type="button" id="qaAdd">+ Add entry here</button><button class="btn sm" type="button" id="qaX" aria-label="Cancel">×</button></div>
         <div id="drawbar" hidden><span>Drag to draw the area. Each stroke adds a shape.</span><span class="sp"></span><button class="btn sm" type="button" id="drUndo">Undo</button><button class="btn sm" type="button" id="drClear">Clear</button><button class="btn sm" type="button" id="drCancel">Cancel</button><button class="btn sm go" type="button" id="drDone">Done</button></div>
+        <div id="linkbar" role="status" hidden><span id="linkSay"></span><button class="btn sm" type="button" id="linkCard">Open card</button><button class="btn sm" type="button" id="linkX" aria-label="Close this note">×</button></div>
         <div id="pickbar" hidden>Tap the map where it happened <button class="btn sm" type="button" id="pickCancel">Cancel</button></div>
       </div>
     </section>
@@ -306,7 +308,7 @@ try{STARTER=JSON.parse($('#starter').textContent)}catch(e){}
 let data={tags:[],items:[]};
 let meta={lastExport:null,changed:false};
 const hiddenTags=new Set();
-let sel=null, scale='linear', view={u0:-3500,u1:1700};
+let sel=null, nearId=null, scale='linear', view={u0:-3500,u1:1700};
 let pick=null, draft=null, lastDeleted=null;
 
 /* ---------- storage: IndexedDB, falling back to localStorage ---------- */
@@ -456,22 +458,23 @@ function clampMap(){const w=mW(),h=mH(),maxK=Math.max(3600/w,1500/h);mv.k=Math.m
   mv.cx=hw*2>=3600?1800:Math.min(Math.max(mv.cx,hw),3600-hw);
   mv.cy=hh*2>=1500?820:Math.min(Math.max(mv.cy,70+hh),1570-hh)}
 function mapRange(){const m=$('#mapWhen').value;if(m==='view')return[Ti(view.u0),Ti(view.u1)];if(m==='win')return[win.a,win.b];return null}
+const isM=it=>it.id===sel||it.id===nearId;
 function mapVisible(){const r=mapRange();
-  return data.items.filter(it=>onMap(it)&&isShown(it)&&(!r||it.id===sel||it.start==null||(it.start<=r[1]&&(it.end??it.start)>=r[0])))}
+  return data.items.filter(it=>onMap(it)&&isShown(it)&&(!r||isM(it)||it.start==null||(it.start<=r[1]&&(it.end??it.start)>=r[0])))}
 function renderMap(){
   const w=mW(),h=mH(),k=mv.k;msvg.setAttribute('viewBox',`${(mv.cx-w*k/2).toFixed(2)} ${(mv.cy-h*k/2).toFixed(2)} ${(w*k).toFixed(2)} ${(h*k).toFixed(2)}`);
   const vis=mapVisible();const total=data.items.filter(onMap).length;
   $('#mapCount').textContent=`${vis.length} of ${total} places`;
-  vis.sort((a,b)=>((a.id===sel)-(b.id===sel))||((b.end!=null)-(a.end!=null)));
+  vis.sort((a,b)=>(isM(a)-isM(b))||((b.end!=null)-(a.end!=null)));
   /* territories only change when the set, the selection, the zoom band or an area itself changes, so skip rebuilding them otherwise */
-  const band=k>=1.2?2:k>=.35?1:0,aKey=band+'|'+sel+'|'+vis.filter(it=>it.area).map(it=>it.id+':'+areaSerial(it.area)+':'+tagColor(primary(it))).join(',');
+  const band=k>=1.2?2:k>=.35?1:0,aKey=band+'|'+sel+'|'+nearId+'|'+vis.filter(it=>it.area).map(it=>it.id+':'+areaSerial(it.area)+':'+tagColor(primary(it))).join(',');
   if(aKey!==lastAreaKey){lastAreaKey=aKey;let areas='';
-    for(const it of vis)if(it.area){const col=esc(tagColor(primary(it)));areas+=`<path class="marea${it.id===sel?' sel':''}" data-id="${esc(it.id)}" fill="${col}" stroke="${col}" d="${areaPath(it.area,k)}"><title>${esc(it.title)}</title></path>`}
+    for(const it of vis)if(it.area){const col=esc(tagColor(primary(it)));areas+=`<path class="marea${isM(it)?' sel':''}" data-id="${esc(it.id)}" fill="${col}" stroke="${col}" d="${areaPath(it.area,k)}"><title>${esc(it.title)}</title></path>`}
     $('#mAreas').innerHTML=areas}
   let dd='';if(drawMode){dd=areaD(drawMode.rings);const c=drawMode.cur;if(c&&c.length>1)dd+='M'+c.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}
   $('#mDraw').setAttribute('d',dd);
   let dots='',labs='';const showAll=k<.9||vis.length<=14;
-  for(const it of vis){if(it.lat==null)continue;const[x,y]=toXY(it.lat,it.lon),col=tagColor(primary(it)),span=it.end!=null&&it.end!==it.start,isSel=it.id===sel;
+  for(const it of vis){if(it.lat==null)continue;const[x,y]=toXY(it.lat,it.lon),col=tagColor(primary(it)),span=it.end!=null&&it.end!==it.start,isSel=isM(it);
     const r=(span?8:5.5)*k*(isSel?1.35:1);
     dots+=`<circle class="mdot" data-id="${esc(it.id)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${esc(col)}" fill-opacity="${span?.38:1}" stroke="${isSel?'var(--ink)':esc(col)}" stroke-width="${((isSel?3:span?2:1.5)*k).toFixed(2)}"><title>${esc(it.title)}</title></circle>`;
     if(isSel||showAll)labs+=`<text class="mlab" x="${(x+r+3*k).toFixed(1)}" y="${(y+4*k).toFixed(1)}" font-size="${((isSel?14:12)*k).toFixed(2)}" stroke-width="${(3.5*k).toFixed(2)}">${esc(it.title)}</text>`}
@@ -905,7 +908,7 @@ async function ghLoad(quiet){if(!ghOk()||ghBusy)return;busy(true,'load');
   try{const res=await ghRead();
     if(!res){if(!quiet)toast('There’s no data on GitHub yet. Press Save to put this device’s entries there.');return}
     if(quiet&&res.sha&&res.sha===meta.ghSha&&!meta.changed){meta.lastSync=Date.now();saveSoon();return}
-    if(loadJSON(res.text,'replace')){meta.ghSha=res.sha;meta.changed=false;meta.lastSync=Date.now();saveSoon();badge();closeSheet();toast(`Loaded ${data.items.length} entries from GitHub`)}}
+    if(loadJSON(res.text,'replace')){meta.ghSha=res.sha;meta.changed=false;meta.lastSync=Date.now();saveSoon();badge();closeSheet();showLink();toast(`Loaded ${data.items.length} entries from GitHub`)}}
   catch(e){toast(e.message||'Couldn’t reach GitHub. Check your connection.')}finally{busy(false)}}
 function ghReloadAsk(){if(!meta.changed)return ghLoad();
   openSheet(`<div class="sh-head"><h2>Replace this device’s entries?</h2><button class="btn x" type="button" data-close aria-label="Close">×</button></div>
@@ -949,6 +952,26 @@ function toast(msg,action){const t=$('#toast');t.innerHTML='';const s=document.c
 
 function refreshAll(){renderChips();if(!$('#list').hidden)renderList();req()}
 
+/* ---------- links from other pages: #item=<id>&near=<id>, or &box=lat,lon,lat,lon&area=<words> when the entry has no place ---------- */
+let link=null;
+function readLink(){const h=new URLSearchParams(location.hash.slice(1)),id=h.get('item');if(!id){closeLink(true);return}
+  const b=(h.get('box')||'').split(',').map(Number);link={id,near:h.get('near'),box:b.length===4&&b.every(Number.isFinite)?b:null,area:(h.get('area')||'').slice(0,80),name:(h.get('name')||'').slice(0,80)};showLink()}
+function closeLink(quiet){link=null;nearId=null;$('#linkbar').hidden=true;if(!quiet)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}req()}
+function showLink(){if(!link)return;const it=find(link.id),bar=$('#linkbar'),say=$('#linkSay');closeSheet();nearId=null;
+  if(!it){say.textContent=`${link.name||'That term'} isn’t in the timeline on this device. Press Reload to get the latest entries.`;$('#linkCard').hidden=true;bar.hidden=false;return}
+  const near=!onMap(it)&&link.near?find(link.near):null,ok=near&&onMap(near)?near:null;sel=it.id;
+  [it,ok].forEach(x=>{if(x)hiddenTags.delete(primary(x))});renderChips();const nm=x=>x.title.replace(/\s*\(AI\)\s*$/,'');
+  if(it.start!=null)focusTL(it);
+  let where='';if(onMap(it))focusMap(it);
+  else if(ok){nearId=ok.id;if(it.start==null&&ok.start!=null)focusTL(ok);focusMap(ok);where=`no single place, so the map shows ${nm(ok)}`}
+  else if(link.box){const[a,b,c,d]=link.box;if(mq.matches)setTab('map');fitMapTo([toXY(a,b),toXY(c,d)]);renderMap();where=link.area?`no single place, so the map shows ${link.area}`:'no single place'}
+  else{if(mq.matches)setTab('map');mapFit();renderMap();where='no single place on the map'}
+  say.textContent='';const s=document.createElement('b');s.textContent=nm(it);say.append(s,(it.start!=null?` · ${fmtRange(it)}`:'')+(where?` · ${where}`:''));
+  $('#linkCard').hidden=false;bar.hidden=false}
+$('#linkCard').onclick=()=>{if(link)openDetail(link.id)};$('#linkX').onclick=()=>closeLink();
+['pointerdown','wheel'].forEach(t=>$('#linkbar').addEventListener(t,e=>e.stopPropagation()));
+addEventListener('hashchange',readLink);
+
 /* ---------- start ---------- */
 (async function boot(){
   data=JSON.parse(JSON.stringify(STARTER));
@@ -957,7 +980,7 @@ function refreshAll(){renderChips();if(!$('#list').hidden)renderList();req()}
   if(saved&&Array.isArray(saved.items)){data={tags:Array.isArray(saved.tags)?saved.tags:[],items:validItems(saved.items)};data.items.forEach(it=>it.tags.forEach(ensureTag))}
   else saveSoon();
   if(m&&typeof m==='object')meta=Object.assign(meta,m);
-  badge();refreshAll();
+  badge();refreshAll();readLink();
   if(ghOk()&&gh.autoLoad!==false){if(meta.changed)toast('This device has changes that aren’t saved to GitHub',{label:'Save',fn:()=>ghSave()});else ghLoad(true)}
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{wcache.clear();req()});
 })();
